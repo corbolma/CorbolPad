@@ -22,7 +22,7 @@ namespace CorbolPad
         {
             "ai.enabled", "ai.provider",
             "ai.claude.key", "ai.claude.model", "ai.claude.effort",
-            "ai.claudecode.model", "ai.claudecode.config",
+            "ai.claudecode.model", "ai.claudecode.config", "ai.claudecode.web",
             "ai.openai.url", "ai.openai.key", "ai.openai.model",
             "ai.local.model", "ai.local.variant", "ai.local.crashes"
         };
@@ -35,7 +35,7 @@ namespace CorbolPad
 
         readonly Dictionary<string, string> snapshot = new Dictionary<string, string>();
 
-        CheckBox chkOn;
+        CheckBox chkOn, chkCcWeb;
         RadioButton rLocal, rClaude, rClaudeCode, rOpenAi, rCpu, rGpu;
         GroupBox gLocal, gClaude, gClaudeCode, gOpenAi;
         ComboBox cbModel, cbClaudeModel, cbEffort, cbCcModel, cbCcAccount, cbUrl, cbOaModel;
@@ -270,8 +270,13 @@ namespace CorbolPad
             btnAddAcc.Click += delegate { AddAccount(); };
             btnLogin.Click += delegate { LoginAgain(); };
             Row(t, null, Line(btnAddAcc, btnLogin));
-            Row(t, null, Note(L.T("CorbolPad avvia Claude Code senza strumenti (non può leggere file né eseguire comandi) e senza salvare la sessione: riceve solo il testo su cui lavora l'assistente, che viene inviato ad Anthropic. L'uso rientra nei limiti del tuo abbonamento.",
-                                  "CorbolPad runs Claude Code without tools (it cannot read files or run commands) and without saving the session: it only receives the text the assistant works on, which is sent to Anthropic. Usage counts toward your subscription limits.")));
+            // internet: solo per Claude Code, spento all'inizio
+            chkCcWeb = new CheckBox { Text = L.T("Permetti di cercare e leggere siti &internet", "Allow searching and reading &websites"), AutoSize = true, Margin = new Padding(3, 6, 3, 2) };
+            Row(t, null, chkCcWeb);
+            Row(t, null, Note(L.T("Solo per le domande nel pannello dell'assistente. Parole della tua domanda possono arrivare al motore di ricerca e ai siti aperti. Le informazioni trovate in rete vanno controllate. Quando è attiva, accanto a \"Chiedi all'assistente\" compare un pallino verde.",
+                                  "Only for the questions in the assistant panel. Words from your question may reach the search engine and the sites opened. Check information found online. When it is on, a green dot appears next to \"Ask the assistant\".")));
+            Row(t, null, Note(L.T("CorbolPad avvia Claude Code senza strumenti (non può leggere file né eseguire comandi; se lo permetti, solo cercare e leggere siti internet) e senza salvare la sessione: riceve solo il testo su cui lavora l'assistente, che viene inviato ad Anthropic. L'uso rientra nei limiti del tuo abbonamento.",
+                                  "CorbolPad runs Claude Code without tools (it cannot read files or run commands; if you allow it, only search and read websites) and without saving the session: it only receives the text the assistant works on, which is sent to Anthropic. Usage counts toward your subscription limits.")));
             root.Controls.Add(gClaudeCode);
         }
 
@@ -333,6 +338,7 @@ namespace CorbolPad
             if (ci < 0) { cbCcModel.Items.Add(new Item(ccm, ccm)); ci = cbCcModel.Items.Count - 1; }   // nome completo scritto a mano in settings.txt
             cbCcModel.SelectedIndex = ci;
             FillAccounts(AiSettings.ClaudeCodeConfig);
+            chkCcWeb.Checked = AiSettings.ClaudeCodeWeb;
 
             cbUrl.Text = AiSettings.OpenAiUrl;
             txOaKey.Text = AiSettings.OpenAiKey;
@@ -359,6 +365,7 @@ namespace CorbolPad
             string ccModel = cc != null ? cc.Id : "";
             if (AiSettings.ClaudeCodeModel != ccModel) AiSettings.ClaudeCodeModel = ccModel;
             if (AiSettings.ClaudeCodeConfig != SelectedAccount()) AiSettings.ClaudeCodeConfig = SelectedAccount();
+            if (AiSettings.ClaudeCodeWeb != chkCcWeb.Checked) AiSettings.ClaudeCodeWeb = chkCcWeb.Checked;
             if (AiSettings.OpenAiUrl != cbUrl.Text.Trim()) AiSettings.OpenAiUrl = cbUrl.Text.Trim();
             if (AiSettings.OpenAiKey != txOaKey.Text.Trim()) AiSettings.OpenAiKey = txOaKey.Text.Trim();
             if (AiSettings.OpenAiModel != cbOaModel.Text.Trim()) AiSettings.OpenAiModel = cbOaModel.Text.Trim();

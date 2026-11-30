@@ -466,6 +466,10 @@ namespace CorbolPad
         public static string ClaudeCodeModel { get { return Settings.Get("ai.claudecode.model", ""); } set { Settings.Set("ai.claudecode.model", value); } }
         // Claude Code: account da usare = cartella di configurazione (CLAUDE_CONFIG_DIR); vuoto = predefinito
         public static string ClaudeCodeConfig { get { return Settings.Get("ai.claudecode.config", ""); } set { Settings.Set("ai.claudecode.config", value); } }
+        // Claude Code può cercare e leggere siti internet nel pannello delle domande (spento all'inizio)
+        public static bool ClaudeCodeWeb { get { return Settings.Get("ai.claudecode.web", false); } set { Settings.Set("ai.claudecode.web", value); } }
+        // La ricerca su internet è davvero in uso: assistente acceso, con Claude Code e il permesso dato
+        public static bool WebActive { get { return Enabled && Provider == ClaudeCode && ClaudeCodeWeb; } }
 
         public static string OpenAiUrl { get { return Settings.Get("ai.openai.url", "https://api.openai.com/v1"); } set { Settings.Set("ai.openai.url", value); } }
         public static string OpenAiKey { get { return Secret.Unprotect(Settings.Get("ai.openai.key", "")); } set { Settings.Set("ai.openai.key", Secret.Protect(value)); } }

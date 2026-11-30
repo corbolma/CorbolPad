@@ -389,13 +389,10 @@ namespace CorbolPad
 
             menu.Items.AddRange(new ToolStripItem[] { file, edit, search, BuildAiMenu(false), view, miEncoding, help });
             // Sempre a portata di clic, a destra della barra dei menu: apre e chiude il pannello dell'assistente
-            var ask = new ToolStripMenuItem(L.T("Chiedi all'assistente", "Ask the assistant"))
-            {
-                Alignment = ToolStripItemAlignment.Right,
-                ToolTipText = L.T("Apre o chiude il pannello dell'assistente (F1)", "Opens or closes the assistant panel (F1)")
-            };
+            var ask = miAsk = new ToolStripMenuItem(L.T("Chiedi all'assistente", "Ask the assistant")) { Alignment = ToolStripItemAlignment.Right };
             ask.Click += delegate { ToggleAiPanel(); };
             menu.Items.Add(ask);
+            UpdateWebDot();
             // Versione nuova disponibile (o già scaricata e verificata): un clic per installarla
             if (Updater.Version != null)
             {
@@ -411,6 +408,33 @@ namespace CorbolPad
                 upd.Click += delegate { Updater.Offer(this); };
                 menu.Items.Add(upd);
             }
+        }
+
+        ToolStripMenuItem miAsk;
+        Bitmap webDot;
+
+        // Ricerca su internet attiva: pallino verde accanto a "Chiedi all'assistente" (e nel suggerimento)
+        void UpdateWebDot()
+        {
+            if (miAsk == null) return;
+            bool web = AiSettings.WebActive;
+            if (web && webDot == null)
+            {
+                int d = S(10);
+                webDot = new Bitmap(d, d);
+                using (var g = Graphics.FromImage(webDot))
+                using (var br = new SolidBrush(Color.FromArgb(34, 197, 94)))
+                using (var pen = new Pen(Color.FromArgb(21, 128, 61)))
+                {
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    g.FillEllipse(br, 0.5f, 0.5f, d - 1.5f, d - 1.5f);
+                    g.DrawEllipse(pen, 0.5f, 0.5f, d - 1.5f, d - 1.5f);
+                }
+            }
+            miAsk.Image = web ? webDot : null;
+            miAsk.ImageScaling = ToolStripItemImageScaling.None;
+            miAsk.ToolTipText = L.T("Apre o chiude il pannello dell'assistente (F1)", "Opens or closes the assistant panel (F1)")
+                              + (web ? "\n" + L.T("Ricerca su internet attiva: l'assistente può cercare e leggere siti", "Internet search on: the assistant can search and read websites") : "");
         }
 
         void SetLanguage(string code)

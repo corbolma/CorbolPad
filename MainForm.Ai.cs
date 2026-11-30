@@ -110,6 +110,7 @@ namespace CorbolPad
         {
             if (aiJob != null) return;
             AiSettingsForm.ShowFor(this);
+            UpdateWebDot();
             if (aiPanel.Visible) ShowAiPanel();
         }
 

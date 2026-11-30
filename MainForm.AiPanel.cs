@@ -38,7 +38,12 @@ namespace CorbolPad
         readonly TextBox aiInput = new TextBox();
         readonly ComboBox aiContext = new ComboBox();
         readonly Label aiContextLbl = new Label();
-        readonly Button aiSend = new Button(), aiNew = new Button(), aiDockBtn = new Button(), aiClose = new Button();
+        // sotto la domanda, come in Corbol3D: detta, richieste recenti, nuova chat, Chiedi (Ferma mentre risponde)
+        readonly Button aiSend = new Button(), aiNew = new Button(), aiMic = new Button(), aiRecent = new Button();
+        readonly Button aiDockBtn = new Button(), aiClose = new Button();
+        int aiHistPos = -1;          // domanda recente mostrata con ↑/↓ (-1 = nessuna: si sta scrivendo)
+        string aiHistDraft = "";     // quello che si stava scrivendo prima di sfogliare
+        bool aiBrowsing;             // il testo lo sta cambiando la cronologia, non l'utente
         readonly Button aiInsert = new Button(), aiReplace = new Button(), aiCopy = new Button(), aiNewTab = new Button(), aiPageTab = new Button();
         List<WebPage> aiLastPages;                      // le pagine web lette per l'ultima domanda
         readonly FlowLayoutPanel aiAnswerRow = new FlowLayoutPanel();
@@ -69,9 +74,9 @@ namespace CorbolPad
             aiPanel.Padding = new Padding(S(6), S(4), S(6), S(6));
 
             // Intestazione: titolo e pulsanti
-            var head = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 4, RowCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0) };
+            var head = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 3, RowCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0) };
             head.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            for (int i = 0; i < 3; i++) head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int i = 0; i < 2; i++) head.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             aiTitle.AutoSize = true; aiTitle.Anchor = AnchorStyles.Left;
             aiTitle.Font = new Font(Font.FontFamily, Font.Size, FontStyle.Bold);
             aiTitle.Text = L.T("Assistente", "Assistant");
@@ -88,14 +93,12 @@ namespace CorbolPad
             titleRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // titolo e servizio centrati sulla stessa riga dei pulsanti
             titleRow.Controls.Add(aiTitle, 0, 0);
             titleRow.Controls.Add(aiService, 1, 0);
-            SetupFlat(aiNew, L.T("Nuova", "New"), L.T("Nuova conversazione", "New conversation"));
             SetupFlat(aiDockBtn, "", "");
             SetupFlat(aiClose, "×", L.T("Chiudi il pannello (Esc)", "Close the panel (Esc)"));
             aiClose.MinimumSize = new Size(S(28), S(26));
             head.Controls.Add(titleRow, 0, 0);
-            head.Controls.Add(aiNew, 1, 0);
-            head.Controls.Add(aiDockBtn, 2, 0);
-            head.Controls.Add(aiClose, 3, 0);
+            head.Controls.Add(aiDockBtn, 1, 0);
+            head.Controls.Add(aiClose, 2, 0);
 
             // Conversazione
             aiLog.Dock = DockStyle.Fill;
@@ -137,24 +140,40 @@ namespace CorbolPad
             ctxRow.Controls.Add(aiContextLbl, 0, 0);
             ctxRow.Controls.Add(aiContext, 1, 0);
 
-            var askRow = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Dock = DockStyle.Fill, Margin = new Padding(0, S(4), 0, 0) };
-            askRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            askRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            // La domanda, larga quanto il pannello
             aiInput.Multiline = true;
             aiInput.AcceptsReturn = false;
-            aiInput.ScrollBars = ScrollBars.None;
-            aiInput.Height = S(64);
-            aiInput.Dock = DockStyle.Fill;
+            aiInput.ScrollBars = ScrollBars.Vertical;
+            aiInput.Height = S(88);
+            aiInput.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            aiInput.Margin = new Padding(0, S(6), 0, 0);
             aiInput.Font = new Font("Segoe UI", 10f);
-            SetupFlat(aiSend, L.T("Invia", "Send"), L.T("Invio per inviare, Maiusc+Invio per andare a capo", "Enter to send, Shift+Enter for a new line"));
-            aiSend.Anchor = AnchorStyles.Top | AnchorStyles.Bottom;
-            aiSend.MinimumSize = new Size(S(70), S(30));
-            askRow.Controls.Add(aiInput, 0, 0);
-            askRow.Controls.Add(aiSend, 1, 0);
+
+            // Pulsanti sotto la domanda, grandi e con il testo scritto, in 4 colonne uguali che seguono la larghezza
+            // del pannello (come in Corbol3D): detta, domande recenti, nuova chat, Chiedi (Ferma mentre risponde)
+            SetupFlat(aiMic, "🎤 " + L.T("Detta", "Dictate"), L.T("Detta la domanda (dettatura vocale di Windows, Win+H)", "Dictate the question (Windows voice typing, Win+H)"));
+            SetupFlat(aiRecent, "🕘 " + L.T("Recenti", "Recent"), L.T("Domande fatte di recente (↑/↓ nella casella)", "Recent questions (↑/↓ in the box)"));
+            SetupFlat(aiNew, L.T("Nuova chat", "New chat"), L.T("Dimentica la conversazione e ricomincia", "Forget the conversation and start again"));
+            SetupFlat(aiSend, L.T("Chiedi", "Ask"), L.T("Chiedi all'assistente (Invio; Maiusc+Invio per andare a capo)", "Ask the assistant (Enter; Shift+Enter for a new line)"));
+            aiSend.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+            var btnBar = new TableLayoutPanel { ColumnCount = 4, RowCount = 1, Height = S(38), Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(0, S(6), 0, 0) };
+            for (int i = 0; i < 4; i++) btnBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+            btnBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            var barButtons = new[] { aiMic, aiRecent, aiNew, aiSend };
+            for (int i = 0; i < barButtons.Length; i++)
+            {
+                var b = barButtons[i];
+                b.AutoSize = false;
+                b.MinimumSize = Size.Empty;
+                b.Dock = DockStyle.Fill;
+                b.Margin = new Padding(0, 0, i < barButtons.Length - 1 ? S(6) : 0, 0);
+                btnBar.Controls.Add(b, i, 0);
+            }
 
             bottom.Controls.Add(aiAnswerRow, 0, 0);
             bottom.Controls.Add(ctxRow, 0, 1);
-            bottom.Controls.Add(askRow, 0, 2);
+            bottom.Controls.Add(aiInput, 0, 2);
+            bottom.Controls.Add(btnBar, 0, 3);
 
             aiPanel.Controls.Add(logBox);
             aiPanel.Controls.Add(bottom);
@@ -172,9 +191,17 @@ namespace CorbolPad
                 if (e.KeyCode == Keys.Enter && !e.Shift && !e.Control && !e.Alt) { e.SuppressKeyPress = true; SendChat(); }
                 else if (e.KeyCode == Keys.Enter && e.Shift) { e.SuppressKeyPress = true; aiInput.SelectedText = "\r\n"; }
                 else if (e.KeyCode == Keys.A && e.Control) { e.SuppressKeyPress = true; aiInput.SelectAll(); }
+                // ↑ sulla prima riga / ↓ sull'ultima: sfoglia le domande già fatte, come in Corbol3D e CorbolPrompt
+                else if (e.KeyCode == Keys.Up && e.Modifiers == Keys.None && aiInput.GetLineFromCharIndex(aiInput.SelectionStart) == 0)
+                { if (BrowseRequests(-1)) e.Handled = e.SuppressKeyPress = true; }
+                else if (e.KeyCode == Keys.Down && e.Modifiers == Keys.None && aiInput.GetLineFromCharIndex(aiInput.SelectionStart) == aiInput.GetLineFromCharIndex(aiInput.TextLength))
+                { if (BrowseRequests(1)) e.Handled = e.SuppressKeyPress = true; }
             };
+            aiInput.TextChanged += delegate { if (aiHistPos >= 0 && !aiBrowsing) aiHistPos = -1; };
             aiSend.Click += delegate { SendChat(); };
-            aiNew.Click += delegate { NewChat(); };
+            aiNew.Click += delegate { NewChat(); aiInput.Focus(); };
+            aiMic.Click += delegate { Dictate(); };
+            aiRecent.Click += delegate { ShowRequestMenu(); };
             aiDockBtn.Click += delegate { aiPanelBottom = !aiPanelBottom; Settings.Set("ai.panel.dock", aiPanelBottom ? "bottom" : "right"); LayoutAiPanel(); aiInput.Focus(); };
             aiClose.Click += delegate { HideAiPanel(); };
             aiInsert.Click += delegate { UseAnswer(AiOutput.Insert); };
@@ -225,7 +252,7 @@ namespace CorbolPad
             aiInput.BackColor = aiContext.BackColor = t.InputBack;
             aiInput.ForeColor = aiContext.ForeColor = t.InputFore;
             aiSplit.BackColor = t.Border;
-            foreach (var b in new[] { aiSend, aiNew, aiDockBtn, aiClose, aiInsert, aiReplace, aiCopy, aiNewTab, aiPageTab }) StyleFlat(b, t);
+            foreach (var b in new[] { aiSend, aiNew, aiMic, aiRecent, aiDockBtn, aiClose, aiInsert, aiReplace, aiCopy, aiNewTab, aiPageTab }) StyleFlat(b, t);
             RecolorChat();
         }
 
@@ -277,16 +304,19 @@ namespace CorbolPad
             aiLastAnswer = null;
             aiLastPages = null;
             ClearChat();
-            AppendChat(L.T("Scrivi qui sotto una domanda o una richiesta e premi Invio (Maiusc+Invio per andare a capo). " +
+            AppendChat(L.T("Scrivi qui sotto una domanda o una richiesta e premi Invio o Chiedi (Maiusc+Invio per andare a capo). " +
                            "L'assistente legge la scheda attiva (o il testo selezionato); con \"Legge\" puoi fargli leggere tutte le schede aperte. " +
                            "Con un indirizzo web nella domanda legge la pagina (\"riassumi https://…\"); un indirizzo da solo, o \"trascrivi https://…\", " +
                            "apre il testo della pagina in una scheda nuova. " +
                            "La risposta si può poi inserire nel documento con i pulsanti. F1 apre e chiude il pannello.",
-                           "Type a question or request below and press Enter (Shift+Enter for a new line). " +
+                           "Type a question or request below and press Enter or Ask (Shift+Enter for a new line). " +
                            "The assistant reads the active tab (or the selected text); with \"Reads\" it can read all open tabs. " +
                            "With a web address in the question it reads the page (\"summarize https://…\"); an address alone, or \"transcribe https://…\", " +
                            "opens the text of the page in a new tab. " +
                            "The answer can then be put into the document with the buttons. F1 opens and closes the panel."), ChatColor.Dim, false);
+            if (AiSettings.WebActive)
+                AppendChat("\n\n" + L.T("Ricerca su internet attiva: per rispondere l'assistente può cercare e leggere siti (si cambia in Assistente > Impostazioni dell'assistente).",
+                                       "Internet search is on: to answer, the assistant can search and read websites (change it in Assistant > Assistant settings)."), ChatColor.Dim, false);
             UpdateChatButtons();
         }
 
@@ -392,7 +422,7 @@ namespace CorbolPad
         void UpdateChatButtons()
         {
             bool busy = aiChat != null;
-            aiSend.Text = busy ? L.T("Ferma", "Stop") : L.T("Invia", "Send");
+            aiSend.Text = busy ? L.T("Ferma", "Stop") : L.T("Chiedi", "Ask");
             bool has = !busy && !string.IsNullOrEmpty(aiLastAnswer);
             aiInsert.Enabled = aiReplace.Enabled = aiNewTab.Enabled = aiCopy.Enabled = has;
             aiPageTab.Visible = aiLastPages != null && aiLastPages.Count > 0;
@@ -408,6 +438,8 @@ namespace CorbolPad
 
             // Indirizzi web nella domanda: solo da portare in una scheda (non serve l'assistente) o da leggere per rispondere
             var urls = WebPage.FindUrls(q);
+            RequestHistory.Add(q);
+            aiHistPos = -1; aiHistDraft = "";
             if (urls.Count > 0 && WebPage.WantsCopyOnly(q)) { CopyPages(q, urls); return; }
 
             string why;
@@ -453,6 +485,11 @@ namespace CorbolPad
             webRoom += budget;      // lo spazio non usato dalla conversazione va alla pagina
             var job = new ChatJob { Provider = provider, Question = q, Urls = urls.Count > 0 ? urls : null };
             aiChat = job;
+            // Ricerca su internet (solo Claude Code, se permessa): ogni ricerca o pagina aperta compare come nota
+            // (solo per la risposta: gli appunti sulle parti di un testo lungo si prendono senza)
+            var webCc = AiSettings.ClaudeCodeWeb ? provider as ClaudeCodeProvider : null;
+            if (webCc != null)
+                webCc.ToolUse = what => { lock (job.Pending) job.Pending.Append(ToolMark).Append(what.Replace(ToolMark, ' ')).Append(ToolMark); };
             aiLastPages = null;
             aiInput.Clear();
             SetService(ClaudeCodeProvider.DisplayNameOf(provider));
@@ -523,6 +560,7 @@ namespace CorbolPad
                             }
                         }
                     }
+                    if (webCc != null) webCc.Web = true;
                     if (res == null) res = provider.Run(req, chunk => { if (chunk != null) lock (job.Pending) job.Pending.Append(chunk); }, job.Cts.Token);
                 }
                 catch (Exception ex) { res = new AiResult { Error = ex.Message }; }
@@ -979,6 +1017,37 @@ namespace CorbolPad
                 s = job.Pending.ToString();
                 job.Pending.Clear();
             }
+            // Ricerche su internet: il testo scritto prima era un preambolo (resta in vista ma non nella risposta),
+            // poi una nota grigia con cosa cerca o apre
+            int m;
+            while ((m = s.IndexOf(ToolMark)) >= 0)
+            {
+                int end = s.IndexOf(ToolMark, m + 1);
+                if (end < 0) end = s.Length;
+                if (m > 0) ChatText(job, s.Substring(0, m));
+                string what = s.Substring(m + 1, Math.Max(0, end - m - 1));
+                job.Answer.Clear();
+                job.SeenText = false;
+                bool fetch = what.StartsWith("fetch:");
+                what = what.Substring(what.IndexOf(':') + 1).Trim();
+                if (what.Length > 120) what = what.Substring(0, 119) + "…";
+                var lastPiece = chatPieces.Count > 0 ? chatPieces[chatPieces.Count - 1].Text : null;
+                if (lastPiece != null && lastPiece.Length > 0 && lastPiece[lastPiece.Length - 1] != '\n') AppendChat("\n", ChatColor.Dim, false);
+                AppendChat((what.Length == 0 ? L.T("(cerca su internet)", "(searches the internet)")
+                            : fetch ? L.F("(apre la pagina {0})", "(opens the page {0})", what)
+                            : L.F("(cerca su internet: «{0}»)", "(searches the internet: “{0}”)", what)) + "\n", ChatColor.Dim, false);
+                ShowAiStatus(fetch ? L.F("{0} legge una pagina web… Esc per fermare", "{0} is reading a web page… Press Esc to stop", job.Provider.Name)
+                                   : L.F("{0} cerca su internet… Esc per fermare", "{0} is searching the internet… Press Esc to stop", job.Provider.Name));
+                s = end < s.Length ? s.Substring(end + 1) : "";
+            }
+            ChatText(job, s);
+        }
+
+        const char ToolMark = '\u0002';   // nel testo in arrivo, intorno alla descrizione di una ricerca su internet
+
+        void ChatText(ChatJob job, string s)
+        {
+            if (s.Length == 0) return;
             if (!job.SeenText)
             {
                 s = s.TrimStart();
@@ -1159,6 +1228,83 @@ namespace CorbolPad
             if (aiChat != null) aiChat.Cts.Cancel();
         }
 
+        // ---- Domande recenti e dettatura (come in Corbol3D) ----
+
+        void PutRequest(string q)
+        {
+            aiBrowsing = true; aiInput.Text = q; aiBrowsing = false;
+            aiHistPos = -1;
+            aiInput.Focus();
+            aiInput.SelectionStart = aiInput.TextLength;
+        }
+
+        // dir -1 = domanda precedente, +1 = successiva; false se non c'è niente da sfogliare (la freccia muove il cursore)
+        bool BrowseRequests(int dir)
+        {
+            var items = RequestHistory.Items;
+            if (items.Count == 0) return false;
+            int pos;
+            if (aiHistPos < 0)
+            {
+                if (dir > 0) return false;
+                aiHistDraft = aiInput.Text;
+                pos = items.Count - 1;
+            }
+            else
+            {
+                pos = aiHistPos + dir;
+                if (pos < 0) return true;   // già alla più vecchia
+            }
+            aiBrowsing = true;
+            if (pos >= items.Count) { aiHistPos = -1; aiInput.Text = aiHistDraft; }
+            else { aiHistPos = pos; aiInput.Text = items[pos]; }
+            aiBrowsing = false;
+            aiInput.SelectionStart = aiInput.TextLength;
+            return true;
+        }
+
+        void ShowRequestMenu()
+        {
+            var menu = new ContextMenuStrip();
+            var title = new ToolStripMenuItem(L.T("Domande recenti", "Recent questions")) { Enabled = false };
+            title.Font = new Font(title.Font, FontStyle.Bold);
+            menu.Items.Add(title);
+            var items = RequestHistory.Items;
+            if (items.Count == 0) menu.Items.Add(new ToolStripMenuItem(L.T("Nessuna domanda fatta finora", "No questions asked yet")) { Enabled = false });
+            for (int i = items.Count - 1; i >= Math.Max(0, items.Count - 25); i--)
+            {
+                string q = items[i];
+                string label = q.Replace("\r", "").Replace("\n", " ⏎ ");
+                if (label.Length > 80) label = label.Substring(0, 79) + "…";
+                var mi = new ToolStripMenuItem(label.Replace("&", "&&"));
+                if (q.Length > 80 || q.Contains("\n")) mi.ToolTipText = q.Length > 600 ? q.Substring(0, 600) + "…" : q;
+                mi.Click += delegate { PutRequest(q); };
+                menu.Items.Add(mi);
+            }
+            if (items.Count > 0)
+            {
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add(L.T("Cancella le domande recenti", "Clear the recent questions"), null, delegate { RequestHistory.Clear(); aiHistPos = -1; });
+            }
+            menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
+            menu.Show(aiRecent, Point.Empty, ToolStripDropDownDirection.AboveRight);
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, int flags, IntPtr extra);
+
+        // Dettatura: cursore in fondo alla domanda e dettatura vocale di Windows (Win+H)
+        void Dictate()
+        {
+            aiInput.Focus();
+            aiInput.SelectionStart = aiInput.TextLength;
+            const byte LWin = 0x5B, H = 0x48;
+            const int KeyUp = 2;
+            keybd_event(LWin, 0, 0, IntPtr.Zero);
+            keybd_event(H, 0, 0, IntPtr.Zero);
+            keybd_event(H, 0, KeyUp, IntPtr.Zero);
+            keybd_event(LWin, 0, KeyUp, IntPtr.Zero);
+        }
+
         // ---- La risposta nel documento ----
 
         void UseAnswer(AiOutput where)
@@ -1209,6 +1355,66 @@ namespace CorbolPad
             ed.Send(Sci.SCI_SCROLLCARET);
             ed.Focus();
             UpdateStatus();
+        }
+    }
+
+    // Domande fatte all'assistente nel pannello, ricordate tra un avvio e l'altro (come in Corbol3D e CorbolPrompt):
+    // requests.txt nella cartella delle impostazioni, una per riga (a capo scritto \n, barra rovesciata \\)
+    static class RequestHistory
+    {
+        const int Max = 200;
+        static readonly string Path_ = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CorbolPad", "requests.txt");
+        static List<string> items;
+
+        public static List<string> Items
+        {
+            get
+            {
+                if (items != null) return items;
+                items = new List<string>();
+                try
+                {
+                    if (File.Exists(Path_))
+                        foreach (var ln in File.ReadAllLines(Path_, Encoding.UTF8))
+                            if (ln.Length > 0) items.Add(Unescape(ln));
+                }
+                catch { }
+                return items;
+            }
+        }
+
+        public static void Add(string q)
+        {
+            var l = Items;
+            l.Remove(q);   // la stessa domanda rifatta torna in fondo, senza doppioni
+            l.Add(q);
+            if (l.Count > Max) l.RemoveRange(0, l.Count - Max);
+            Save();
+        }
+
+        public static void Clear() { Items.Clear(); Save(); }
+
+        static void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path_));
+                File.WriteAllLines(Path_, Items.Select(Escape), new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        static string Escape(string s) { return s.Replace("\\", "\\\\").Replace("\r", "").Replace("\n", "\\n"); }
+
+        static string Unescape(string s)
+        {
+            var sb = new StringBuilder(s.Length);
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] == '\\' && i + 1 < s.Length) { i++; sb.Append(s[i] == 'n' ? "\r\n" : s[i].ToString()); }
+                else sb.Append(s[i]);
+            }
+            return sb.ToString();
         }
     }
 }
