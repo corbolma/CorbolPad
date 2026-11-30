@@ -27,7 +27,7 @@ namespace CorbolPad
             "ai.local.model", "ai.local.variant", "ai.local.crashes"
         };
 
-        const int InputWidth = 380;
+        const int InputWidth = 310;
         static readonly Color ErrColor = Color.FromArgb(185, 28, 28);
         static readonly Color OkColor = Color.FromArgb(21, 128, 61);
         static readonly Color Grey = Color.DimGray;
@@ -36,12 +36,13 @@ namespace CorbolPad
         readonly Dictionary<string, string> snapshot = new Dictionary<string, string>();
 
         CheckBox chkOn, chkCcWeb;
-        RadioButton rLocal, rClaude, rClaudeCode, rOpenAi, rCpu, rGpu;
-        GroupBox gLocal, gClaude, gClaudeCode, gOpenAi;
+        RadioButton rLocal, rClaude, rClaudeCode, rOpenAi;
+        CheckBox chkGpu;
+        LinkLabel lnkRemove;
         ComboBox cbModel, cbClaudeModel, cbEffort, cbCcModel, cbCcAccount, cbUrl, cbOaModel;
         Label lblModelNote, lblLocalState, lblTest;
         ProgressBar bar;
-        Button btnDownload, btnRemove, btnList, btnTest, btnSpeed;
+        Button btnDownload, btnList, btnTest, btnSpeed;
         Label lblSpeed;
         CancellationTokenSource speedCts;
         bool speedAfterDownload;
@@ -68,48 +69,56 @@ namespace CorbolPad
         {
             foreach (var k in SettingKeys) snapshot[k] = Settings.Get(k, (string)null);
 
-            Text = L.T("Impostazioni dell'assistente", "Assistant settings");
+            // Come in Corbol3D: una pagina sola su fondo bianco, il testo che spiega cosa riceve l'assistente e
+            // i quattro servizi uno sotto l'altro, ognuno con i suoi campi
+            Text = L.T("Assistente IA", "AI assistant");
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false; ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleDimensions = new SizeF(96f, 96f); AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 9f);
+            BackColor = Color.White;
             AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(0, 0, 12, 12);
+            Padding = new Padding(0, 0, 20, 14);
 
-            var root = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = new Point(12, 10) };
+            var root = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = new Point(17, 12) };
             Controls.Add(root);
 
-            chkOn = new CheckBox { Text = L.T("&Attiva l'assistente", "&Turn on the assistant"), AutoSize = true, Margin = new Padding(3, 3, 3, 8) };
+            var intro = new Label
+            {
+                AutoSize = true, MaximumSize = new Size(PageWidth, 0), ForeColor = Grey, Margin = new Padding(3, 3, 3, 10),
+                Text = L.T("L'assistente lavora sul testo che scegli (la selezione, il documento o le schede del pannello). Con i servizi in rete il testo esce dal PC, con l'assistente locale resta sul PC. Le chiavi API restano cifrate sul PC. Con Claude Code, se lo permetti, può anche cercare su internet.",
+                           "The assistant works on the text you choose (the selection, the document or the tabs in the panel). With online services the text leaves this PC; with the local assistant it stays here. API keys are stored encrypted on this PC. With Claude Code, if you allow it, it can also search the internet.")
+            };
+            root.Controls.Add(intro);
+
+            chkOn = new CheckBox { Text = L.T("&Attiva l'assistente", "&Turn on the assistant"), AutoSize = true, Margin = new Padding(3, 0, 3, 4) };
+            chkOn.Font = new Font(Font, FontStyle.Bold);
             root.Controls.Add(chkOn);
 
-            // ---- Servizio ----
-            var gService = NewGroup(L.T("Servizio", "Service"));
-            var flow = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Location = new Point(8, 20), WrapContents = false, Margin = new Padding(0) };
-            rLocal = new RadioButton { Text = L.T("Assistente &locale: gira sul PC, il testo non esce dal computer", "&Local assistant: runs on this PC, the text never leaves the computer"), AutoSize = true };
-            rClaude = new RadioButton { Text = L.T("&Claude (Anthropic), con una chiave API", "&Claude (Anthropic), with an API key"), AutoSize = true };
-            rClaudeCode = new RadioButton { Text = L.T("Claude Code, con il tuo abbonamento Claude (solo uso personale)", "Claude Code, with your Claude subscription (personal use only)"), AutoSize = true };
-            rOpenAi = new RadioButton { Text = L.T("Altro servizio compatibile &OpenAI (OpenAI, Qwen, OpenRouter, Ollama…)", "Other &OpenAI-compatible service (OpenAI, Qwen, OpenRouter, Ollama…)"), AutoSize = true };
-            flow.Controls.AddRange(new Control[] { rLocal, rClaude, rClaudeCode, rOpenAi });
-            gService.Controls.Add(flow);
-            root.Controls.Add(gService);
+            rClaudeCode = new RadioButton { Text = L.T("Claude Code (abbonamento Claude, nessuna chiave)", "Claude Code (Claude subscription, no key)") };
+            rClaude = new RadioButton { Text = L.T("&Claude (API Anthropic, con chiave)", "&Claude (Anthropic API, with key)") };
+            rOpenAi = new RadioButton { Text = L.T("Compatibile &OpenAI (OpenAI, Qwen, OpenRouter, Ollama, LM Studio…)", "&OpenAI-compatible (OpenAI, Qwen, OpenRouter, Ollama, LM Studio…)") };
+            rLocal = new RadioButton { Text = L.T("Assistente &locale sul PC: gratis, i dati non escono", "&Local assistant on this PC: free, data stays here") };
 
-            BuildLocal(root);
-            BuildClaude(root);
-            BuildClaudeCode(root);
-            BuildOpenAi(root);
+            BuildClaudeCode(Section(root, rClaudeCode));
+            BuildClaude(Section(root, rClaude));
+            BuildOpenAi(Section(root, rOpenAi));
+            BuildLocal(Section(root, rLocal));
 
             // ---- Prova e pulsanti ----
-            var bottom = Grid();
-            btnTest = new Button { Text = L.T("&Prova connessione", "Test co&nnection"), AutoSize = true, Margin = new Padding(3, 3, 8, 3) };
-            lblTest = new Label { AutoSize = true, MaximumSize = new Size(InputWidth, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 3, 3) };
+            var bottom = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 14, 0, 0) };
+            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            bottom.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            btnTest = new Button { Text = L.T("&Prova connessione", "Test co&nnection"), AutoSize = true, MinimumSize = new Size(0, 28), Margin = new Padding(3, 3, 8, 3) };
+            lblTest = new Label { AutoSize = true, MaximumSize = new Size(PageWidth - 150, 0), Anchor = AnchorStyles.Left, Margin = new Padding(3, 8, 3, 3) };
             bottom.Controls.Add(btnTest, 0, 0);
             bottom.Controls.Add(lblTest, 1, 0);
             root.Controls.Add(bottom);
 
             var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Anchor = AnchorStyles.Right, Margin = new Padding(0, 10, 0, 0) };
-            var cancel = new Button { Text = L.T("Annulla", "Cancel"), DialogResult = DialogResult.Cancel, Size = new Size(88, 28) };
-            var ok = new Button { Text = "OK", Size = new Size(88, 28) };
+            var cancel = new Button { Text = L.T("Annulla", "Cancel"), DialogResult = DialogResult.Cancel, Size = new Size(90, 30) };
+            var ok = new Button { Text = "OK", Size = new Size(90, 30) };
             buttons.Controls.AddRange(new Control[] { cancel, ok });
             root.Controls.Add(buttons);
             AcceptButton = ok; CancelButton = cancel;
@@ -128,35 +137,37 @@ namespace CorbolPad
             FormClosing += OnClosing;
             FormClosed += delegate { dl.Progress -= OnProgress; };
             UpdateProvider();
+            // Schermo basso (o caratteri grandi): la finestra non esce dallo schermo, il contenuto scorre
+            Load += delegate
+            {
+                var area = Screen.FromControl(Owner ?? this).WorkingArea;
+                if (Height <= area.Height) return;
+                var size = new Size(Width + SystemInformation.VerticalScrollBarWidth, area.Height);
+                AutoSize = false;
+                Size = size;
+                AutoScroll = true;
+                Top = area.Top;
+            };
         }
 
         // ---- Costruzione ----
 
-        static GroupBox NewGroup(string title)
-        {
-            return new GroupBox
-            {
-                Text = title, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(6, 4, 6, 0), Margin = new Padding(0, 0, 0, 8),
-                MinimumSize = new Size(InputWidth + 140, 0)
-            };
-        }
+        readonly ToolTip tips = new ToolTip { AutoPopDelay = 15000 };
+        const int PageWidth = InputWidth + LabelWidth + 30;
+        const int LabelWidth = 100;
 
-        static TableLayoutPanel Grid()
+        // Un servizio: il pulsante di scelta, poi i suoi campi rientrati sotto (come in Corbol3D).
+        // I pulsanti stanno tutti nello stesso contenitore, così se ne sceglie uno solo.
+        static TableLayoutPanel Section(TableLayoutPanel root, RadioButton r)
         {
-            var t = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+            r.AutoSize = true;
+            r.Margin = new Padding(3, 12, 3, 2);
+            root.Controls.Add(r);
+            var t = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(20, 0, 0, 0) };
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LabelWidth));
             t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            root.Controls.Add(t);
             return t;
-        }
-
-        static GroupBox Group(string title, out TableLayoutPanel t)
-        {
-            var g = NewGroup(title);
-            t = Grid();
-            t.Location = new Point(8, 20);
-            g.Controls.Add(t);
-            return g;
         }
 
         // Una riga: etichetta (o niente) e controllo
@@ -169,9 +180,23 @@ namespace CorbolPad
             t.Controls.Add(c, 1, r);
         }
 
+        // Una riga larga quanto la sezione, senza etichetta
+        static void Wide(TableLayoutPanel t, Control c)
+        {
+            int r = t.RowCount;
+            t.RowCount = r + 1;
+            t.Controls.Add(c, 0, r);
+            t.SetColumnSpan(c, 2);
+        }
+
         static Label Note(string text)
         {
             return new Label { Text = text, AutoSize = true, MaximumSize = new Size(InputWidth, 0), ForeColor = Grey, Margin = new Padding(3, 0, 3, 6) };
+        }
+
+        static Label WideNote(string text)
+        {
+            return new Label { Text = text, AutoSize = true, MaximumSize = new Size(InputWidth + LabelWidth - 18, 0), ForeColor = Grey, Margin = new Padding(21, 0, 3, 6) };
         }
 
         static FlowLayoutPanel Line(params Control[] cs)
@@ -181,52 +206,54 @@ namespace CorbolPad
             return f;
         }
 
-        void BuildLocal(TableLayoutPanel root)
+        void BuildClaudeCode(TableLayoutPanel t)
         {
-            TableLayoutPanel t;
-            gLocal = Group(L.T("Assistente locale", "Local assistant"), out t);
-            cbModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
-            Row(t, L.T("&Modello:", "&Model:"), cbModel);
-            lblModelNote = Note("");
-            Row(t, null, lblModelNote);
-            rCpu = new RadioButton { Text = L.T("Processore (CPU)", "Processor (CPU)"), AutoSize = true, Checked = true };
-            rGpu = new RadioButton { Text = L.T("Scheda grafica (GPU, Vulkan)", "Graphics card (GPU, Vulkan)"), AutoSize = true };
-            btnSpeed = new Button { Text = L.T("Misura la &velocità", "Measure &speed"), AutoSize = true, MinimumSize = new Size(88, 26), Margin = new Padding(12, 2, 3, 3) };
-            Row(t, L.T("Esecuzione:", "Runs on:"), Line(rCpu, rGpu, btnSpeed));
-            lblSpeed = Note(L.T("La GPU può essere più veloce, ma non sempre: \"Misura la velocità\" prova processore e GPU e sceglie la GPU solo se è almeno del 30% più veloce.",
-                                "The GPU can be faster, but not always: \"Measure speed\" tries the processor and the GPU and picks the GPU only if it is at least 30% faster."));
-            Row(t, null, lblSpeed);
-            lblLocalState = new Label { AutoSize = true, MaximumSize = new Size(InputWidth, 0), Margin = new Padding(3, 7, 3, 3) };
-            Row(t, L.T("Stato:", "Status:"), lblLocalState);
-            bar = new ProgressBar { Width = InputWidth, Height = 16, Maximum = 1000, Visible = false, Margin = new Padding(3, 4, 3, 4) };
-            Row(t, null, bar);
-            btnDownload = new Button { Text = L.T("&Scarica", "&Download"), AutoSize = true, MinimumSize = new Size(88, 28) };
-            btnRemove = new Button { Text = L.T("Cancella i &file…", "Delete the &files…"), AutoSize = true, MinimumSize = new Size(88, 28) };
-            Row(t, null, Line(btnDownload, btnRemove));
-
-            cbModel.SelectedIndexChanged += delegate { ModelChanged(); };
-            rCpu.CheckedChanged += delegate { UpdateLocal(); };
-            btnSpeed.Click += delegate { Speed(); };
-            btnDownload.Click += delegate { if (downloading) { dl.Cancel(); btnDownload.Enabled = false; } else StartDownload(); };
-            btnRemove.Click += delegate { RemoveFiles(); };
-            root.Controls.Add(gLocal);
+            bool installed = ClaudeCodeProvider.FindExe() != null;
+            if (!installed)
+            {
+                var state = Note(L.T("Claude Code non è installato su questo PC: installalo e fai il login con il tuo account Claude.", "Claude Code is not installed on this PC: install it and log in with your Claude account."));
+                state.ForeColor = ErrColor;
+                state.Margin = new Padding(3, 3, 3, 4);
+                Row(t, null, state);
+                var link = new LinkLabel { Text = L.T("Come installare Claude Code", "How to install Claude Code"), AutoSize = true, LinkColor = Accent, ActiveLinkColor = Accent, LinkBehavior = LinkBehavior.HoverUnderline, Margin = new Padding(3, 0, 3, 6) };
+                link.LinkClicked += delegate { Util.OpenUrl("https://docs.claude.com/en/docs/claude-code/setup"); };
+                Row(t, null, link);
+            }
+            cbCcModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
+            cbCcModel.Items.Add(new Item("", L.T("(predefinito)", "(default)")));
+            foreach (var m in ClaudeCodeProvider.Models) cbCcModel.Items.Add(new Item(m, m));
+            Row(t, L.T("Modello:", "Model:"), cbCcModel);
+            // account: uno per ogni login di Claude Code (ognuno nella sua cartella di configurazione)
+            cbCcAccount = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
+            cbCcAccount.DropDown += delegate { FillAccounts(SelectedAccount()); };   // dopo il login nella finestra compare l'email
+            Row(t, L.T("Acco&unt:", "Acco&unt:"), cbCcAccount);
+            var btnAddAcc = new Button { Text = L.T("Aggiungi…", "Add…"), Size = new Size(110, 26), Margin = new Padding(3, 3, 8, 3) };
+            var btnLogin = new Button { Text = L.T("Accedi di nuovo…", "Log in again…"), Size = new Size(150, 26) };
+            btnAddAcc.Click += delegate { AddAccount(); };
+            btnLogin.Click += delegate { LoginAgain(); };
+            Row(t, null, Line(btnAddAcc, btnLogin));
+            // internet: solo per Claude Code, spento all'inizio
+            chkCcWeb = new CheckBox { Text = L.T("Permetti di cercare e leggere siti &internet", "Allow searching and reading &websites"), AutoSize = true, Margin = new Padding(3, 8, 3, 2) };
+            tips.SetToolTip(chkCcWeb, L.T("Solo per le domande nel pannello. Quando è attiva, accanto a \"Chiedi all'assistente\" compare un pallino verde.",
+                                          "Only for the questions in the panel. When it is on, a green dot appears next to \"Ask the assistant\"."));
+            Wide(t, chkCcWeb);
+            Wide(t, WideNote(L.T("Parole della tua domanda possono arrivare al motore di ricerca e ai siti aperti. Le informazioni trovate in rete vanno controllate.",
+                                 "Words from your question may reach the search engine and the sites opened. Check information found online.")));
         }
 
-        void BuildClaude(TableLayoutPanel root)
+        void BuildClaude(TableLayoutPanel t)
         {
-            TableLayoutPanel t;
-            gClaude = Group("Claude", out t);
-            txClaudeKey = new TextBox { Width = InputWidth - 80, UseSystemPasswordChar = true };
+            txClaudeKey = new TextBox { Width = InputWidth - 70, UseSystemPasswordChar = true };
             var show = new CheckBox { Text = L.T("Mostra", "Show"), AutoSize = true, Margin = new Padding(8, 5, 3, 3) };
             show.CheckedChanged += delegate { txClaudeKey.UseSystemPasswordChar = !show.Checked; };
             Row(t, L.T("C&hiave API:", "API &key:"), Line(txClaudeKey, show));
-            var link = new LinkLabel { Text = L.T("Crea una chiave nella console di Anthropic", "Create a key in the Anthropic console"), AutoSize = true, LinkColor = Accent, ActiveLinkColor = Accent, LinkBehavior = LinkBehavior.HoverUnderline, Margin = new Padding(3, 0, 3, 6) };
+            var link = new LinkLabel { Text = L.T("Crea una chiave nella console di Anthropic", "Create a key in the Anthropic console"), AutoSize = true, LinkColor = Accent, ActiveLinkColor = Accent, LinkBehavior = LinkBehavior.HoverUnderline, Margin = new Padding(3, 0, 3, 4) };
             link.LinkClicked += delegate { Util.OpenUrl("https://console.anthropic.com/settings/keys"); };
             Row(t, null, link);
-            cbClaudeModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = InputWidth };
+            cbClaudeModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = 200 };
             cbClaudeModel.Items.AddRange(ClaudeProvider.Models);
             Row(t, L.T("Mo&dello:", "Mo&del:"), cbClaudeModel);
-            cbEffort = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
+            cbEffort = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200, DropDownWidth = 260 };
             cbEffort.Items.AddRange(new object[]
             {
                 new Item("", L.T("Predefinito del modello", "Model default")),
@@ -235,55 +262,10 @@ namespace CorbolPad
                 new Item("high", L.T("Alto: più accurato", "High: more thorough"))
             });
             Row(t, L.T("&Impegno:", "&Effort:"), cbEffort);
-            Row(t, null, Note(L.T("Il testo su cui lavora l'assistente viene inviato ad Anthropic. L'uso si paga a consumo sul tuo account. La chiave resta cifrata sul PC.",
-                                  "The text the assistant works on is sent to Anthropic. Usage is billed to your account. The key is stored encrypted on this PC.")));
-            root.Controls.Add(gClaude);
         }
 
-        void BuildClaudeCode(TableLayoutPanel root)
+        void BuildOpenAi(TableLayoutPanel t)
         {
-            TableLayoutPanel t;
-            gClaudeCode = Group("Claude Code", out t);
-            bool installed = ClaudeCodeProvider.FindExe() != null;
-            var state = Note(installed
-                ? L.T("Installato. Usa il login che hai fatto in Claude Code, senza chiave API.", "Installed. It uses the login you made in Claude Code, no API key needed.")
-                : L.T("Claude Code non è installato su questo PC: installalo e fai il login con il tuo account Claude.", "Claude Code is not installed on this PC: install it and log in with your Claude account."));
-            state.ForeColor = installed ? OkColor : ErrColor;
-            state.Margin = new Padding(3, 3, 3, 6);
-            Row(t, null, state);
-            if (!installed)
-            {
-                var link = new LinkLabel { Text = L.T("Come installare Claude Code", "How to install Claude Code"), AutoSize = true, LinkColor = Accent, ActiveLinkColor = Accent, LinkBehavior = LinkBehavior.HoverUnderline, Margin = new Padding(3, 0, 3, 6) };
-                link.LinkClicked += delegate { Util.OpenUrl("https://docs.claude.com/en/docs/claude-code/setup"); };
-                Row(t, null, link);
-            }
-            cbCcModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
-            cbCcModel.Items.Add(new Item("", L.T("Predefinito di Claude Code", "Claude Code default")));
-            foreach (var m in ClaudeCodeProvider.Models) cbCcModel.Items.Add(new Item(m, m));
-            Row(t, L.T("Mo&dello:", "Mo&del:"), cbCcModel);
-            // account: uno per ogni login di Claude Code (ognuno nella sua cartella di configurazione)
-            cbCcAccount = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
-            cbCcAccount.DropDown += delegate { FillAccounts(SelectedAccount()); };   // dopo il login nella finestra compare l'email
-            Row(t, L.T("Acco&unt:", "Acco&unt:"), cbCcAccount);
-            var btnAddAcc = new Button { Text = L.T("Aggiungi…", "Add…"), AutoSize = true, MinimumSize = new Size(88, 26) };
-            var btnLogin = new Button { Text = L.T("Accedi di nuovo…", "Log in again…"), AutoSize = true, MinimumSize = new Size(88, 26) };
-            btnAddAcc.Click += delegate { AddAccount(); };
-            btnLogin.Click += delegate { LoginAgain(); };
-            Row(t, null, Line(btnAddAcc, btnLogin));
-            // internet: solo per Claude Code, spento all'inizio
-            chkCcWeb = new CheckBox { Text = L.T("Permetti di cercare e leggere siti &internet", "Allow searching and reading &websites"), AutoSize = true, Margin = new Padding(3, 6, 3, 2) };
-            Row(t, null, chkCcWeb);
-            Row(t, null, Note(L.T("Solo per le domande nel pannello dell'assistente. Parole della tua domanda possono arrivare al motore di ricerca e ai siti aperti. Le informazioni trovate in rete vanno controllate. Quando è attiva, accanto a \"Chiedi all'assistente\" compare un pallino verde.",
-                                  "Only for the questions in the assistant panel. Words from your question may reach the search engine and the sites opened. Check information found online. When it is on, a green dot appears next to \"Ask the assistant\".")));
-            Row(t, null, Note(L.T("CorbolPad avvia Claude Code senza strumenti (non può leggere file né eseguire comandi; se lo permetti, solo cercare e leggere siti internet) e senza salvare la sessione: riceve solo il testo su cui lavora l'assistente, che viene inviato ad Anthropic. L'uso rientra nei limiti del tuo abbonamento.",
-                                  "CorbolPad runs Claude Code without tools (it cannot read files or run commands; if you allow it, only search and read websites) and without saving the session: it only receives the text the assistant works on, which is sent to Anthropic. Usage counts toward your subscription limits.")));
-            root.Controls.Add(gClaudeCode);
-        }
-
-        void BuildOpenAi(TableLayoutPanel root)
-        {
-            TableLayoutPanel t;
-            gOpenAi = Group(L.T("Servizio compatibile OpenAI", "OpenAI-compatible service"), out t);
             cbUrl = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = InputWidth };
             cbUrl.Items.AddRange(new object[]
             {
@@ -293,7 +275,7 @@ namespace CorbolPad
                 new Item("http://localhost:11434/v1", L.T("Ollama sul PC — http://localhost:11434/v1", "Ollama on this PC — http://localhost:11434/v1")),
                 new Item("http://localhost:1234/v1", L.T("LM Studio sul PC — http://localhost:1234/v1", "LM Studio on this PC — http://localhost:1234/v1"))
             });
-            cbUrl.DropDownWidth = InputWidth + 100;
+            cbUrl.DropDownWidth = InputWidth + 140;
             // Dall'elenco si prende solo l'indirizzo
             cbUrl.SelectionChangeCommitted += delegate
             {
@@ -301,18 +283,43 @@ namespace CorbolPad
                 if (it != null) BeginInvoke((Action)delegate { cbUrl.Text = it.Id; cbUrl.SelectionStart = cbUrl.Text.Length; });
             };
             Row(t, L.T("I&ndirizzo:", "Add&ress:"), cbUrl);
-            txOaKey = new TextBox { Width = InputWidth - 80, UseSystemPasswordChar = true };
+            txOaKey = new TextBox { Width = InputWidth - 70, UseSystemPasswordChar = true };
             var show = new CheckBox { Text = L.T("Mostra", "Show"), AutoSize = true, Margin = new Padding(8, 5, 3, 3) };
             show.CheckedChanged += delegate { txOaKey.UseSystemPasswordChar = !show.Checked; };
             Row(t, L.T("C&hiave API:", "API &key:"), Line(txOaKey, show));
-            Row(t, null, Note(L.T("Non serve per i programmi sul PC come Ollama e LM Studio.", "Not needed for programs on this PC such as Ollama and LM Studio.")));
-            cbOaModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = InputWidth - 96 };
-            btnList = new Button { Text = L.T("&Elenca", "L&ist"), AutoSize = true, MinimumSize = new Size(88, 26), Margin = new Padding(8, 2, 3, 3) };
+            tips.SetToolTip(txOaKey, L.T("Non serve per i programmi sul PC come Ollama e LM Studio.", "Not needed for programs on this PC such as Ollama and LM Studio."));
+            cbOaModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = 200 };
+            btnList = new Button { Text = L.T("&Elenca", "L&ist"), Size = new Size(90, 26), Margin = new Padding(8, 2, 3, 3) };
             btnList.Click += delegate { ListModels(); };
             Row(t, L.T("Mo&dello:", "Mo&del:"), Line(cbOaModel, btnList));
-            Row(t, null, Note(L.T("Il testo su cui lavora l'assistente viene inviato a questo indirizzo; resta sul PC solo se il servizio gira sul PC. La chiave resta cifrata sul PC.",
-                                  "The text the assistant works on is sent to this address; it stays on this PC only if the service runs on this PC. The key is stored encrypted on this PC.")));
-            root.Controls.Add(gOpenAi);
+        }
+
+        void BuildLocal(TableLayoutPanel t)
+        {
+            cbModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth, DropDownWidth = InputWidth + 120 };
+            Row(t, L.T("&Modello:", "&Model:"), cbModel);
+            lblModelNote = Note("");
+            Row(t, null, lblModelNote);
+            chkGpu = new CheckBox { Text = L.T("Usa la scheda video (GPU)", "Use the graphics card (GPU)"), AutoSize = true, Margin = new Padding(3, 7, 3, 3) };
+            btnSpeed = new Button { Text = L.T("Misura la &velocità", "Measure &speed"), AutoSize = true, MinimumSize = new Size(110, 26), Margin = new Padding(14, 3, 3, 3) };
+            Wide(t, Line(chkGpu, btnSpeed));
+            tips.SetToolTip(btnSpeed, L.T("La GPU può essere più veloce, ma non sempre: \"Misura la velocità\" prova processore e GPU e sceglie la GPU solo se è almeno del 30% più veloce.",
+                                          "The GPU can be faster, but not always: \"Measure speed\" tries the processor and the GPU and picks the GPU only if it is at least 30% faster."));
+            lblSpeed = WideNote("");
+            lblSpeed.Visible = false;   // compare con il risultato della prova
+            Wide(t, lblSpeed);
+            lblLocalState = new Label { AutoSize = true, MaximumSize = new Size(InputWidth + LabelWidth - 6, 0), Margin = new Padding(3, 4, 3, 4) };
+            Wide(t, lblLocalState);
+            btnDownload = new Button { Text = L.T("&Scarica", "&Download"), Size = new Size(110, 28), Margin = new Padding(3, 3, 10, 3) };
+            lnkRemove = new LinkLabel { AutoSize = true, LinkColor = Accent, ActiveLinkColor = Accent, LinkBehavior = LinkBehavior.HoverUnderline, Margin = new Padding(3, 9, 3, 3) };
+            bar = new ProgressBar { Width = InputWidth - 30, Height = 10, Maximum = 1000, Visible = false, Margin = new Padding(3, 12, 3, 3) };
+            Wide(t, Line(btnDownload, bar, lnkRemove));
+
+            cbModel.SelectedIndexChanged += delegate { ModelChanged(); };
+            chkGpu.CheckedChanged += delegate { UpdateLocal(); };
+            btnSpeed.Click += delegate { Speed(); };
+            btnDownload.Click += delegate { if (downloading) { dl.Cancel(); btnDownload.Enabled = false; } else StartDownload(); };
+            lnkRemove.LinkClicked += delegate { RemoveFiles(); };
         }
 
         // ---- Valori ----
@@ -326,7 +333,7 @@ namespace CorbolPad
             string lm = AiSettings.LocalModel;
             if (lm.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) customGguf = lm;
             FillModels(lm);
-            (AiSettings.LocalVariant == "vulkan" ? rGpu : rCpu).Checked = true;
+            chkGpu.Checked = AiSettings.LocalVariant == "vulkan";
 
             txClaudeKey.Text = AiSettings.ClaudeKey;
             cbClaudeModel.Text = AiSettings.ClaudeModel;
@@ -412,12 +419,6 @@ namespace CorbolPad
 
         void UpdateProvider()
         {
-            SuspendLayout();
-            gLocal.Visible = rLocal.Checked;
-            gClaude.Visible = rClaude.Checked;
-            gClaudeCode.Visible = rClaudeCode.Checked;
-            gOpenAi.Visible = rOpenAi.Checked;
-            ResumeLayout();
             if (testCts == null) lblTest.Text = chkOn.Checked ? "" : L.T("L'assistente è spento: attivalo per usarlo dal menu Assistente.", "The assistant is off: turn it on to use it from the Assistant menu.");
             lblTest.ForeColor = Grey;
             UpdateLocal();
@@ -433,7 +434,7 @@ namespace CorbolPad
 
         AiModel SelectedCatalogModel() { return AiCatalog.Find(SelectedModelId()); }
 
-        string Variant() { return rGpu.Checked ? "vulkan" : "cpu"; }
+        string Variant() { return chkGpu.Checked ? "vulkan" : "cpu"; }
 
         void FillModels(string select)
         {
@@ -500,7 +501,7 @@ namespace CorbolPad
 
         void UpdateLocal()
         {
-            if (!rLocal.Checked) return;
+            // La sezione è sempre in vista (come in Corbol3D): lo stato si aggiorna anche se il servizio scelto è un altro
             var m = SelectedCatalogModel();
             string id = SelectedModelId();
             string unsuitable = m != null ? AiCatalog.Unsuitable(m) : null;
@@ -518,13 +519,16 @@ namespace CorbolPad
                 lblModelNote.ForeColor = fileMissing ? ErrColor : Grey;
             }
 
-            cbModel.Enabled = rCpu.Enabled = rGpu.Enabled = !downloading;
+            cbModel.Enabled = chkGpu.Enabled = btnSpeed.Enabled = !downloading;
             btnDownload.Text = downloading ? L.T("&Ferma", "&Stop") : L.T("&Scarica", "&Download");
-            if (downloading) { btnDownload.Enabled = true; btnRemove.Enabled = false; return; }
+            if (downloading) { btnDownload.Visible = btnDownload.Enabled = true; lnkRemove.Visible = false; return; }
 
             long need = NeededBytes(), used = AiDownloader.UsedBytes();
             btnDownload.Enabled = need > 0 && unsuitable == null && !fileMissing;
-            btnRemove.Enabled = used > 0;
+            btnDownload.Visible = need > 0 || fileMissing;
+            lnkRemove.Visible = used > 0;
+            lnkRemove.Enabled = true;
+            lnkRemove.Text = L.F("Elimina i file scaricati ({0})", "Delete downloaded files ({0})", Util.FormatBytes(used));
             string s;
             if (fileMissing) s = L.T("Scegli un modello.", "Choose a model.");
             else if (need == 0) s = L.F("Pronto. Spazio occupato sul disco: {0}.", "Ready. Disk space used: {0}.", Util.FormatBytes(used));
@@ -624,7 +628,7 @@ namespace CorbolPad
                             modelMissing && engineMissing ? L.T("modello e motore per GPU", "model and GPU engine")
                             : modelMissing ? L.T("modello", "model") : L.T("motore per GPU", "GPU engine")),
                         Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-                rGpu.Checked = true;
+                chkGpu.Checked = true;
                 speedAfterDownload = true;
                 StartDownload();
                 return;
@@ -634,7 +638,7 @@ namespace CorbolPad
             testedLocal = true;
             var cts = speedCts = new CancellationTokenSource();
             btnSpeed.Text = L.T("&Ferma la prova", "&Stop the test");
-            cbModel.Enabled = rCpu.Enabled = rGpu.Enabled = btnDownload.Enabled = btnRemove.Enabled = btnTest.Enabled = false;
+            cbModel.Enabled = chkGpu.Enabled = btnDownload.Enabled = lnkRemove.Enabled = btnTest.Enabled = false;
             ShowSpeed(L.T("Prova sul processore…", "Testing the processor…"), Grey);
 
             var th = new Thread(delegate ()
@@ -666,6 +670,7 @@ namespace CorbolPad
         {
             lblSpeed.Text = text;
             lblSpeed.ForeColor = c;
+            lblSpeed.Visible = true;
         }
 
         void SpeedDone(CancellationTokenSource cts, double cpu, double gpu, string cpuErr, string gpuErr)
@@ -681,20 +686,20 @@ namespace CorbolPad
                 ShowSpeed(L.F("La prova non è riuscita: {0}", "The test failed: {0}", cpuErr), ErrColor);
             else if (gpuErr != null)
             {
-                rCpu.Checked = true;
+                chkGpu.Checked = false;
                 ShowSpeed(L.F("Processore: {0} token/s. La GPU non funziona con l'assistente ({1}): resta il processore.",
                               "Processor: {0} tokens/s. The GPU does not work with the assistant ({1}): the processor stays.", cpuText, gpuErr), ErrColor);
             }
             else if (cpuErr != null)
             {
-                rGpu.Checked = true;
+                chkGpu.Checked = true;
                 ShowSpeed(L.F("GPU: {0} token/s. Il processore non ha funzionato ({1}): scelta la GPU.",
                               "GPU: {0} tokens/s. The processor did not work ({1}): GPU chosen.", gpuText, cpuErr), ErrColor);
             }
             else
             {
                 bool useGpu = gpu >= cpu * 1.3;
-                (useGpu ? rGpu : rCpu).Checked = true;
+                chkGpu.Checked = useGpu;
                 int pct = cpu > 0 ? (int)Math.Round((gpu / cpu - 1) * 100) : 0;
                 ShowSpeed(L.F("Processore: {0} token/s · GPU: {1} token/s.", "Processor: {0} tokens/s · GPU: {1} tokens/s.", cpuText, gpuText) + " " +
                           (useGpu ? L.F("La GPU è più veloce del {0}%: scelta la GPU.", "The GPU is {0}% faster: GPU chosen.", pct)
