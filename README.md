@@ -32,7 +32,7 @@
 
 ### Assistente (facoltativo)
 È **spento** finché non lo attivi in *Assistente > Impostazioni dell'assistente*. Puoi scegliere tra:
-- **Assistente locale**: gira sul PC e il testo non esce dal computer. CorbolPad scarica su richiesta il modello [Qwen3.5](https://huggingface.co/Qwen) (4B, circa 2,6 GB, o 2B, circa 1,2 GB, per i PC con meno di 16 GB di RAM) e [llama.cpp](https://github.com/ggml-org/llama.cpp), e controlla l'impronta SHA-256 di ogni file. Puoi anche usare un tuo modello `.gguf`. Gira sul processore o sulla scheda grafica: *Misura la velocità* prova entrambi e sceglie la GPU solo se è almeno del 30% più veloce. Si chiude da solo dopo 5 minuti di inattività.
+- **Assistente locale**: gira sul PC e il testo non esce dal computer. CorbolPad scarica su richiesta il modello [Ministral 3](https://huggingface.co/mistralai) 8B (circa 4,8 GB, il più preciso) o [Qwen3.5](https://huggingface.co/Qwen) (4B, circa 2,6 GB, o 2B, circa 1,2 GB, per i PC con meno di 16 GB di RAM) e [llama.cpp](https://github.com/ggml-org/llama.cpp), e controlla l'impronta SHA-256 di ogni file. Puoi anche usare un tuo modello `.gguf`. Gira sul processore o sulla scheda grafica: *Misura la velocità* prova entrambi e sceglie la GPU solo se è almeno del 30% più veloce. Si chiude da solo dopo 5 minuti di inattività.
 - **Claude** (Anthropic), con la tua chiave API.
 - **Claude Code**, con il tuo abbonamento Claude (solo uso personale), se è installato sul PC e hai fatto il login: niente chiave API. CorbolPad avvia `claude -p` senza strumenti (non può leggere file né eseguire comandi), senza server MCP e senza salvare la sessione, e gli passa solo il testo su cui lavora l'assistente. Modello: predefinito di Claude Code, opus, sonnet o haiku.
 - **Un servizio compatibile OpenAI**: OpenAI, Qwen (Alibaba Cloud), OpenRouter, oppure Ollama e LM Studio sul PC.
@@ -85,7 +85,7 @@ Traduzioni in altre lingue: vedi [lang/README.md](lang/README.md).
 CorbolPad è distribuito con licenza MIT. Usa:
 - [Scintilla](https://www.scintilla.org) di Neil Hodgson, incorporato nell'exe: [licenza](https://www.scintilla.org/License.txt) in stile MIT/ISC.
 - [llama.cpp](https://github.com/ggml-org/llama.cpp) (licenza MIT), solo se scegli l'assistente locale: viene scaricato dalla release ufficiale `b12110` su GitHub, non è incluso in CorbolPad.
-- [Qwen3.5](https://huggingface.co/Qwen) di Alibaba (licenza Apache 2.0), solo se scegli l'assistente locale: il modello viene scaricato da Hugging Face nella versione quantizzata da [Unsloth](https://huggingface.co/unsloth), non è incluso in CorbolPad.
+- [Ministral 3](https://huggingface.co/mistralai) di Mistral AI e [Qwen3.5](https://huggingface.co/Qwen) di Alibaba (licenza Apache 2.0), solo se scegli l'assistente locale: il modello viene scaricato da Hugging Face nella versione quantizzata da [Unsloth](https://huggingface.co/unsloth), non è incluso in CorbolPad.
 
 ### Privacy
 CorbolPad non raccoglie dati. Si collega a Internet solo per:
@@ -110,7 +110,7 @@ Full guide and FAQ (in Italian) in the [Wiki](https://github.com/corbolma/Corbol
 - **For code**: line numbers, multiple carets, rectangular selection, duplicate/delete line, change case, visible whitespace.
 - Warning when a file is changed by another program, light/dark/system theme, font, zoom, word wrap, recent files, drag and drop, single window.
 - **Optional assistant**, off until you turn it on in *Assistant > Assistant settings*:
-  - **Local** (the text never leaves the PC): CorbolPad downloads [Qwen3.5](https://huggingface.co/Qwen) 4B or 2B and [llama.cpp](https://github.com/ggml-org/llama.cpp) on request and checks their SHA-256. You can also use your own `.gguf`. It runs on the CPU or the GPU, and *Measure speed* picks the GPU only if it is at least 30% faster.
+  - **Local** (the text never leaves the PC): CorbolPad downloads [Ministral 3](https://huggingface.co/mistralai) 8B (the most accurate) or [Qwen3.5](https://huggingface.co/Qwen) 4B or 2B and [llama.cpp](https://github.com/ggml-org/llama.cpp) on request and checks their SHA-256. You can also use your own `.gguf`. It runs on the CPU or the GPU, and *Measure speed* picks the GPU only if it is at least 30% faster.
   - **Claude** (Anthropic) with your API key.
   - **Claude Code** with your own Claude subscription (personal use only), if it is installed and you are logged in: no API key. CorbolPad runs `claude -p` without tools, without MCP servers and without saving the session, and sends only the text the assistant works on.
   - **Any OpenAI-compatible service**: OpenAI, Qwen (Alibaba Cloud), OpenRouter, Ollama, LM Studio.
@@ -125,7 +125,7 @@ Full guide and FAQ (in Italian) in the [Wiki](https://github.com/corbolma/Corbol
 - Build with `build.bat` (uses the C# compiler included in Windows); `build-installer.bat [patch|minor|major|X.Y.Z]` builds the installer and prints the `SHA-256:` line to paste into the GitHub release notes. Editor engine: [Scintilla](https://www.scintilla.org) 5.6.9, see [scintilla/README.md](scintilla/README.md). Translations: [lang/README.md](lang/README.md).
 - **Third-party components**: CorbolPad is MIT licensed.
   - [Scintilla](https://www.scintilla.org/License.txt) is embedded in the exe.
-  - [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Qwen3.5](https://huggingface.co/Qwen) (Apache 2.0, GGUF by [Unsloth](https://huggingface.co/unsloth)) are not bundled: they are downloaded only if you choose the local assistant.
+  - [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), [Ministral 3](https://huggingface.co/mistralai) and [Qwen3.5](https://huggingface.co/Qwen) (Apache 2.0, GGUF by [Unsloth](https://huggingface.co/unsloth)) are not bundled: they are downloaded only if you choose the local assistant.
 - **Privacy**: no data collection. CorbolPad goes online only in these cases.
   - The daily update check (`api.github.com`) sends nothing about you and can be turned off.
   - If you turn on the assistant: the local assistant only downloads its files.

@@ -475,7 +475,7 @@ namespace CorbolPad
         public static string OpenAiKey { get { return Secret.Unprotect(Settings.Get("ai.openai.key", "")); } set { Settings.Set("ai.openai.key", Secret.Protect(value)); } }
         public static string OpenAiModel { get { return Settings.Get("ai.openai.model", ""); } set { Settings.Set("ai.openai.model", value); } }
 
-        public static string LocalModel { get { return Settings.Get("ai.local.model", AiCatalog.Recommended().Id); } set { Settings.Set("ai.local.model", value); } }
+        public static string LocalModel { get { return Settings.Get("ai.local.model", AiCatalog.DefaultId()); } set { Settings.Set("ai.local.model", value); } }
         public static string LocalVariant { get { return Settings.Get("ai.local.variant", "cpu"); } set { Settings.Set("ai.local.variant", value); } }
 
         // Provider cloud configurato; null per quello locale (gestito a parte) o se manca qualcosa

@@ -24,12 +24,15 @@ namespace CorbolPad
     }
 
     // Modelli proposti per l'assistente locale. Solo licenze Apache 2.0 o MIT, scaricabili senza account.
-    // Qwen3.5 (Alibaba) nella quantizzazione Q4_K_M di unsloth; l'URL punta a un commit preciso del repository,
-    // così il file non può cambiare sotto i piedi e lo SHA-256 resta valido.
+    // Qwen3.5 (Alibaba) e Ministral 3 (Mistral AI) nella quantizzazione Q4_K_M di unsloth; l'URL punta a un commit
+    // preciso del repository, così il file non può cambiare sotto i piedi e lo SHA-256 resta valido.
+    // In ordine di grandezza: il consigliato è il più grande che la RAM regge. Ministral 3 8B è lo stesso file usato
+    // da CorbolPrompt e CorbolImg (che in più scaricano il suo proiettore di visione: qui non serve).
     static class AiCatalog
     {
         public const string Light = "qwen3.5-2b";
         public const string Better = "qwen3.5-4b";
+        public const string Ministral = "ministral-3-8b";
 
         public static readonly AiModel[] Models =
         {
@@ -50,6 +53,15 @@ namespace CorbolPad
                 Size = 2740937888,
                 Sha256 = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
                 MinRam = 16L << 30
+            },
+            new AiModel
+            {
+                Id = Ministral, Name = "Ministral 3 8B", License = "Apache 2.0",
+                FileName = "Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
+                Url = "https://huggingface.co/unsloth/Ministral-3-8B-Instruct-2512-GGUF/resolve/3731507ec3e867db16d620f73e14d689125758f4/Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
+                Size = 5198386720,
+                Sha256 = "5dbc3647eb563b9f8d3c70ec3d906cce84b86bb35c5e0b8a36e7df3937ab7174",
+                MinRam = 16L << 30
             }
         };
 
@@ -63,6 +75,17 @@ namespace CorbolPad
         {
             long ram = TotalRam();
             return Models.LastOrDefault(m => ram <= 0 || ram >= m.MinRam * 15 / 16) ?? Models[0];
+        }
+
+        // Modello da usare se l'utente non ne ha mai scelto uno: il consigliato, ma se è già scaricato un altro
+        // modello del catalogo (il più grande che la RAM regge) si tiene quello, così chi usava Qwen3.5 4B come
+        // consigliato non si ritrova un modello da scaricare quando ne arriva uno più grande
+        public static string DefaultId()
+        {
+            var rec = Recommended();
+            if (AiDownloader.ModelPath(rec) != null) return rec.Id;
+            var have = Models.LastOrDefault(m => Unsuitable(m) == null && AiDownloader.ModelPath(m) != null);
+            return (have ?? rec).Id;
         }
 
         // Motivo per cui questo PC non è adatto al modello, o null. La RAM "da 16 GB" vista da Windows è un po' meno.
