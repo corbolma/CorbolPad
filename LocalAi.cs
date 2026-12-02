@@ -135,7 +135,7 @@ namespace CorbolPad
         {
             lock (gate)
             {
-                string exe = AiDownloader.ServerExe(), model = ConfiguredModelPath(), v = forceVariant ?? AiSettings.LocalVariant;
+                string v = forceVariant ?? AiSettings.LocalVariant, exe = AiDownloader.ServerExe(v), model = ConfiguredModelPath();
                 if (proc != null && !proc.HasExited && model == modelPath && v == variant) return Client();
                 StopLocked();
 

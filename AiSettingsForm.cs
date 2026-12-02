@@ -509,7 +509,7 @@ namespace CorbolPad
 
             if (m != null)
             {
-                lblModelNote.Text = unsuitable ?? L.F("{0} di Alibaba, licenza {1}, scaricato da Hugging Face.", "{0} by Alibaba, {1} license, downloaded from Hugging Face.", m.Name, m.License);
+                lblModelNote.Text = unsuitable ?? L.F("{0} di {1}, licenza {2}, scaricato da Hugging Face.", "{0} by {1}, {2} license, downloaded from Hugging Face.", m.Name, m.Maker, m.License);
                 lblModelNote.ForeColor = unsuitable != null ? ErrColor : Grey;
             }
             else
@@ -533,6 +533,8 @@ namespace CorbolPad
             if (fileMissing) s = L.T("Scegli un modello.", "Choose a model.");
             else if (need == 0) s = L.F("Pronto. Spazio occupato sul disco: {0}.", "Ready. Disk space used: {0}.", Util.FormatBytes(used));
             else s = L.F("Da scaricare: {0}. Spazio occupato ora: {1}.", "To download: {0}. Disk space used now: {1}.", Util.FormatBytes(need), Util.FormatBytes(used));
+            string shared = fileMissing ? null : AiDownloader.SharedFrom(m, Variant());
+            if (shared != null) s += " " + L.F("Usa i file già scaricati da {0}.", "Uses the files already downloaded by {0}.", shared);
             if (LocalAi.Crashes >= LocalAi.MaxCrashes)
                 s += "\n" + L.T("Si era spento dopo alcune chiusure improvvise: con OK si riattiva.", "It was turned off after closing unexpectedly: OK turns it back on.");
             lblLocalState.Text = s;
@@ -592,8 +594,8 @@ namespace CorbolPad
         {
             long used = AiDownloader.UsedBytes();
             if (MessageBox.Show(this,
-                    L.F("Cancellare i file dell'assistente locale ({0})? Per usarlo di nuovo andranno riscaricati.",
-                        "Delete the local assistant files ({0})? They will need to be downloaded again to use it.", Util.FormatBytes(used))
+                    L.F("Cancellare i file dell'assistente locale scaricati da CorbolPad ({0})? Per usarlo di nuovo andranno riscaricati. Quelli delle altre app Corbol restano.",
+                        "Delete the local assistant files downloaded by CorbolPad ({0})? They will need to be downloaded again to use it. Those of the other Corbol apps stay.", Util.FormatBytes(used))
                     + (customGguf != null ? "\n" + L.T("Il tuo file .gguf non viene toccato.", "Your .gguf file is not touched.") : ""),
                     Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             LocalAi.Instance.Stop();

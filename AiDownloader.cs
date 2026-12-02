@@ -1,7 +1,9 @@
 // Assistente locale: scarica llama-server (llama.cpp, licenza MIT) e il modello scelto, solo quando l'utente
 // attiva l'assistente locale. Come in ZioNVR: ogni file si controlla con il suo SHA-256, un download interrotto
 // riprende da dove era arrivato, si lascia sempre spazio libero sul disco, e i file che non servono più si cancellano.
-// Tutto sta in %LOCALAPPDATA%\CorbolPad\ai (non in Roaming: sono GB che non vanno sincronizzati).
+// Tutto sta in %LOCALAPPDATA%\CorbolPad\ai (non in Roaming: sono GB che non vanno sincronizzati). Se un'altra app Corbol
+// (CorbolPrompt, CorbolImg...) ha già scaricato lo stesso modello o la stessa versione di llama.cpp, si usano i suoi file
+// senza scaricarli di nuovo; quei file restano dell'altra app: CorbolPad non li cancella mai.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,7 +21,7 @@ namespace CorbolPad
 {
     class AiModel
     {
-        public string Id, Name, FileName, Url, Sha256, License;
+        public string Id, Name, Maker, FileName, Url, Sha256, License;
         public long Size, MinRam;
     }
 
@@ -38,7 +40,7 @@ namespace CorbolPad
         {
             new AiModel
             {
-                Id = Light, Name = "Qwen3.5 2B", License = "Apache 2.0",
+                Id = Light, Name = "Qwen3.5 2B", Maker = "Alibaba", License = "Apache 2.0",
                 FileName = "Qwen3.5-2B-Q4_K_M.gguf",
                 Url = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
                 Size = 1280835840,
@@ -47,7 +49,7 @@ namespace CorbolPad
             },
             new AiModel
             {
-                Id = Better, Name = "Qwen3.5 4B", License = "Apache 2.0",
+                Id = Better, Name = "Qwen3.5 4B", Maker = "Alibaba", License = "Apache 2.0",
                 FileName = "Qwen3.5-4B-Q4_K_M.gguf",
                 Url = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
                 Size = 2740937888,
@@ -56,7 +58,7 @@ namespace CorbolPad
             },
             new AiModel
             {
-                Id = Ministral, Name = "Ministral 3 8B", License = "Apache 2.0",
+                Id = Ministral, Name = "Ministral 3 8B", Maker = "Mistral AI", License = "Apache 2.0",
                 FileName = "Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
                 Url = "https://huggingface.co/unsloth/Ministral-3-8B-Instruct-2512-GGUF/resolve/3731507ec3e867db16d620f73e14d689125758f4/Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
                 Size = 5198386720,
@@ -142,6 +144,15 @@ namespace CorbolPad
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CorbolPad", "ai"); }
         }
         public static string ModelsDir { get { return Path.Combine(Root, "models"); } }
+
+        // Cartelle delle altre app Corbol: solo lettura, per usare modelli e llama.cpp che hanno già scaricato
+        static readonly string[] Others = { "CorbolPrompt", "CorbolImg", "CorbolIp", "CorbolSys", "CorbolSup", "Corbol3D", "CorbolMusic" };
+        static string AiDir(string app)
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), app, "ai");
+        }
+        // Prima CorbolPad, poi le altre app
+        static IEnumerable<string> Roots { get { return new[] { Root }.Concat(Others.Select(AiDir)); } }
         public static string LlamaDir { get { return Path.Combine(Root, "llama"); } }
 
         static string UserAgent { get { return "CorbolPad/" + AppVersion.Text; } }
@@ -155,36 +166,71 @@ namespace CorbolPad
 
         // ---- Cosa c'è già sul disco ----
 
-        // Percorso del modello se scaricato e verificato, altrimenti null
+        // Percorso del modello se scaricato e verificato (da CorbolPad o da un'altra app Corbol), altrimenti null.
+        // Il file .sha256 accanto al modello lo scrive chi l'ha scaricato dopo averne controllato l'impronta.
         public static string ModelPath(AiModel m)
         {
-            string f = Path.Combine(ModelsDir, m.FileName);
-            try
+            foreach (var root in Roots)
             {
-                if (new FileInfo(f).Length == m.Size && File.ReadAllText(f + ".sha256").Trim() == m.Sha256) return f;
+                string f = Path.Combine(root, "models", m.FileName);
+                try
+                {
+                    if (new FileInfo(f).Length == m.Size && File.ReadAllText(f + ".sha256").Trim() == m.Sha256) return f;
+                }
+                catch { }
             }
-            catch { }
             return null;
         }
 
-        // Percorso di llama-server.exe se installato e verificato, altrimenti null
-        public static string ServerExe()
+        // Percorso di llama-server.exe della versione LlamaTag adatto alla variante ("cpu" o "vulkan"; null = una qualsiasi),
+        // di CorbolPad o di un'altra app Corbol, altrimenti null
+        public static string ServerExe(string variant = null)
         {
             foreach (var d in InstalledLlamaDirs())
             {
+                string n = Path.GetFileName(d);
+                int i = n.IndexOf('-');
+                if (i <= 0 || n.Substring(0, i) != LlamaTag) continue;
+                string v = n.Substring(i + 1);
+                // il pacchetto per GPU (Vulkan) contiene anche il motore per processore, quindi va bene pure per "cpu" (con -ngl 0)
+                if (variant != null && v != variant && !(variant == "cpu" && v == "vulkan")) continue;
                 string exe = FindServer(d);
                 if (exe != null) return exe;
             }
             return null;
         }
 
-        // Cartelle llama\<tag>-<variante> complete, la più recente per prima
+        // Cartelle llama\<tag>-<variante> complete: prima quelle di CorbolPad, poi quelle delle altre app,
+        // e in ognuna la più recente per prima
         static IEnumerable<string> InstalledLlamaDirs()
         {
-            if (!Directory.Exists(LlamaDir)) return new string[0];
-            return Directory.GetDirectories(LlamaDir)
-                .Where(d => File.Exists(Path.Combine(d, "ok.txt")))
-                .OrderByDescending(d => TagNumber(Path.GetFileName(d)));
+            var all = new List<string>();
+            foreach (var root in Roots)
+            {
+                string dir = Path.Combine(root, "llama");
+                try
+                {
+                    if (Directory.Exists(dir))
+                        all.AddRange(Directory.GetDirectories(dir)
+                            .Where(d => File.Exists(Path.Combine(d, "ok.txt")))
+                            .OrderByDescending(d => TagNumber(Path.GetFileName(d))));
+                }
+                catch { }
+            }
+            return all;
+        }
+
+        // App Corbol da cui vengono i file usati per il modello e la variante (es. "CorbolPrompt"), o null se sono di CorbolPad
+        public static string SharedFrom(AiModel m, string variant)
+        {
+            var apps = new List<string>();
+            foreach (var path in new[] { m != null ? ModelPath(m) : null, ServerExe(variant) })
+            {
+                if (path == null) continue;
+                foreach (var o in Others)
+                    if (path.StartsWith(AiDir(o) + "\\", StringComparison.OrdinalIgnoreCase) && !apps.Contains(o)) apps.Add(o);
+            }
+            return apps.Count > 0 ? string.Join(", ", apps) : null;
         }
 
         static string FindServer(string dir)
@@ -199,34 +245,8 @@ namespace CorbolPad
             return m.Success ? int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
         }
 
-        // llama.cpp installato, della versione giusta e adatto alla variante: il pacchetto per GPU (Vulkan) contiene
-        // anche il motore per processore, quindi va bene pure per "cpu" (con -ngl 0)
-        public static bool LlamaReady(string variant)
-        {
-            if (ServerExe() == null || InstalledTag() != LlamaTag) return false;
-            string v = InstalledVariant();
-            return v == variant || (variant == "cpu" && v == "vulkan");
-        }
-
-        // Variante installata ("cpu" o "vulkan"), o null
-        public static string InstalledVariant()
-        {
-            string d = InstalledLlamaDirs().FirstOrDefault();
-            if (d == null) return null;
-            string n = Path.GetFileName(d);
-            int i = n.IndexOf('-');
-            return i > 0 ? n.Substring(i + 1) : null;
-        }
-
-        // Versione installata di llama.cpp (es. "b12110"), o null
-        public static string InstalledTag()
-        {
-            string d = InstalledLlamaDirs().FirstOrDefault();
-            if (d == null) return null;
-            string n = Path.GetFileName(d);
-            int i = n.IndexOf('-');
-            return i > 0 ? n.Substring(0, i) : null;
-        }
+        // llama.cpp installato (da CorbolPad o da un'altra app), della versione giusta e adatto alla variante
+        public static bool LlamaReady(string variant) { return ServerExe(variant) != null; }
 
         // Dimensione del pacchetto di llama.cpp da scaricare per la variante ("cpu" o "vulkan")
         public static long LlamaSize(string variant)
@@ -235,7 +255,7 @@ namespace CorbolPad
             return p != null ? p.Size : 0;
         }
 
-        // Spazio occupato dall'assistente locale
+        // Spazio occupato dai file scaricati da CorbolPad (quelli delle altre app non contano: sono loro)
         public static long UsedBytes()
         {
             try
@@ -248,7 +268,8 @@ namespace CorbolPad
 
         // ---- Pulizia ----
 
-        // Assistente locale spento: via tutto (GB di file). llama-server deve essere già chiuso.
+        // Assistente locale spento: via i file scaricati da CorbolPad (GB); quelli delle altre app restano.
+        // llama-server deve essere già chiuso.
         public static void RemoveAll()
         {
             try { if (Directory.Exists(Root)) Directory.Delete(Root, true); } catch { }
