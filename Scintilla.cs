@@ -49,6 +49,8 @@ namespace CorbolPad
         public const int SCI_SETINDICATORCURRENT = 2500, SCI_INDICATORFILLRANGE = 2504, SCI_INDICATORCLEARRANGE = 2505;
         public const int SCI_SETSTATUS = 2382, SCI_GETSTATUS = 2383, SCI_SETCHARACTERCATEGORYOPTIMIZATION = 2720;
         public const int SCI_CHARPOSITIONFROMPOINTCLOSE = 2562;
+        public const int SCI_FORMATRANGEFULL = 2777, SCI_SETPRINTMAGNIFICATION = 2146, SCI_SETPRINTCOLOURMODE = 2148, SCI_SETPRINTWRAPMODE = 2406;
+        public const int SC_PRINT_BLACKONWHITE = 2;
 
         public const int SC_EOL_CRLF = 0, SC_EOL_CR = 1, SC_EOL_LF = 2;
         public const int SC_CP_UTF8 = 65001, SC_MARGIN_NUMBER = 1;
@@ -68,6 +70,16 @@ namespace CorbolPad
         public const int SC_STATUS_OK = 0;
 
         public const int SCN_SAVEPOINTREACHED = 2002, SCN_SAVEPOINTLEFT = 2003, SCN_UPDATEUI = 2007, SCN_MODIFIED = 2008, SCN_ZOOM = 2018;
+    }
+
+    // Sci_RangeToFormatFull: area della pagina (in pixel del dispositivo) e testo da impaginare
+    [StructLayout(LayoutKind.Sequential)]
+    struct SciRangeToFormat
+    {
+        public IntPtr hdc, hdcTarget;
+        public int left, top, right, bottom;
+        public int pageLeft, pageTop, pageRight, pageBottom;
+        public IntPtr cpMin, cpMax;
     }
 
     [StructLayout(LayoutKind.Sequential)]

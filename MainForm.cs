@@ -266,6 +266,8 @@ namespace CorbolPad
                 Mi(L.T("Salva &con nome...", "Save &as..."), Keys.Control | Keys.Shift | Keys.S, delegate { if (active != null) SaveDoc(active, true); }),
                 Mi(L.T("Salva &tutto", "Save a&ll"), Keys.Control | Keys.Alt | Keys.S, SaveAll),
                 new ToolStripSeparator(),
+                Mi(L.T("Stam&pa...", "&Print..."), Keys.Control | Keys.P, PrintDoc),
+                new ToolStripSeparator(),
                 Mi(L.T("C&hiudi scheda", "&Close tab"), Keys.Control | Keys.W, delegate { if (active != null) CloseDoc(active); }),
                 Mi(L.T("Chiudi tutte le schede", "Close all tabs"), Keys.Control | Keys.Shift | Keys.W, delegate { CloseMany(Docs.ToList()); }),
                 new ToolStripSeparator(),
@@ -540,7 +542,9 @@ namespace CorbolPad
                 undo, redo, new ToolStripSeparator(), cut, copy,
                 Mi(L.T("Incolla", "Paste"), Keys.None, delegate { EdCmd(Sci.SCI_PASTE); }, "Ctrl+V"),
                 del, new ToolStripSeparator(),
-                Mi(L.T("Seleziona tutto", "Select all"), Keys.None, delegate { EdCmd(Sci.SCI_SELECTALL); }, "Ctrl+A")
+                Mi(L.T("Seleziona tutto", "Select all"), Keys.None, delegate { EdCmd(Sci.SCI_SELECTALL); }, "Ctrl+A"),
+                new ToolStripSeparator(),
+                Mi(L.T("Stampa...", "Print..."), Keys.None, PrintDoc, "Ctrl+P")
             });
             editMenu.Items.Add(new ToolStripSeparator());
             editMenu.Items.Add(BuildAiMenu(true));
@@ -1491,6 +1495,123 @@ namespace CorbolPad
             }
             else sSel.Text = "";
             sLines.Text = L.F("{0} righe", "{0} lines", Util.N(ed.LineCount));
+        }
+
+        // ======================================================================= Stampa
+
+        [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr hdc, int index);
+
+        // Stampa la scheda attiva (tutta, solo la selezione o alcune pagine) con la finestra di stampa di Windows.
+        // Impagina Scintilla: carattere e dimensione dell'editor senza zoom, testo nero su bianco anche con il
+        // tema scuro, righe lunghe a capo. In alto il nome della scheda e la data, in basso il numero di pagina.
+        void PrintDoc()
+        {
+            var d = active;
+            var ed = Ed;
+            if (d == null || ed == null) return;
+            long selStart = ed.SelectionStart, selEnd = ed.SelectionEnd;
+            bool hasSel = selEnd > selStart;
+            var doc = new System.Drawing.Printing.PrintDocument { DocumentName = d.Title };
+            doc.DefaultPageSettings.Margins = new System.Drawing.Printing.Margins(60, 60, 60, 60);   // 1,5 cm circa
+            doc.PrinterSettings.MinimumPage = 1;
+            doc.PrinterSettings.MaximumPage = 9999;
+            doc.PrinterSettings.FromPage = 1;
+            doc.PrinterSettings.ToPage = 1;
+            long pos = 0, end = 0;
+            int page = 1;
+            Font small = null;
+            string title = d.Title, date = DateTime.Now.ToString("g");
+            doc.BeginPrint += delegate
+            {
+                bool onlySel = hasSel && doc.PrinterSettings.PrintRange == System.Drawing.Printing.PrintRange.Selection;
+                pos = onlySel ? selStart : 0;
+                end = onlySel ? selEnd : ed.Length;
+                page = 1;
+                ed.Send(Sci.SCI_SETPRINTMAGNIFICATION, 0);
+                ed.Send(Sci.SCI_SETPRINTCOLOURMODE, Sci.SC_PRINT_BLACKONWHITE);
+                ed.Send(Sci.SCI_SETPRINTWRAPMODE, Sci.SC_WRAP_WORD);
+                if (small == null) small = new Font("Segoe UI", 8f);
+            };
+            doc.EndPrint += delegate
+            {
+                ed.SendPtr(Sci.SCI_FORMATRANGEFULL, 0, IntPtr.Zero);   // libera la cache dell'impaginazione
+            };
+            doc.PrintPage += (s, e) =>
+            {
+                var ps = doc.PrinterSettings;
+                bool some = ps.PrintRange == System.Drawing.Printing.PrintRange.SomePages;
+                Rectangle m = e.MarginBounds;   // centesimi di pollice
+                int band = (int)Math.Ceiling(small.GetHeight(e.Graphics) * 100f / e.Graphics.DpiY) + 12;   // intestazione e piè di pagina
+                IntPtr hdc = e.Graphics.GetHdc();
+                try
+                {
+                    int dpiX = GetDeviceCaps(hdc, 88), dpiY = GetDeviceCaps(hdc, 90);          // LOGPIXELSX, LOGPIXELSY
+                    int offX = GetDeviceCaps(hdc, 112), offY = GetDeviceCaps(hdc, 113);        // PHYSICALOFFSETX, PHYSICALOFFSETY
+                    Func<int, int, int, int> dev = (v, dpi, off) => (int)((long)v * dpi / 100) - off;
+                    var fr = new SciRangeToFormat
+                    {
+                        hdc = hdc, hdcTarget = hdc,
+                        left = dev(m.Left, dpiX, offX), right = dev(m.Right, dpiX, offX),
+                        top = dev(m.Top + band, dpiY, offY), bottom = dev(m.Bottom - band, dpiY, offY),
+                        pageLeft = dev(e.PageBounds.Left, dpiX, offX), pageRight = dev(e.PageBounds.Right, dpiX, offX),
+                        pageTop = dev(e.PageBounds.Top, dpiY, offY), pageBottom = dev(e.PageBounds.Bottom, dpiY, offY),
+                    };
+                    // Le pagine prima di "Da" si impaginano senza disegnarle, per sapere dove comincia la prima da stampare
+                    while (some && page < ps.FromPage && pos < end)
+                    {
+                        long next = FormatRange(ed, ref fr, pos, end, false);
+                        if (next <= pos) break;
+                        pos = next; page++;
+                    }
+                    if (pos < end)
+                    {
+                        long next = FormatRange(ed, ref fr, pos, end, true);
+                        pos = next > pos ? next : end;
+                    }
+                }
+                finally { e.Graphics.ReleaseHdc(hdc); }
+                var g = e.Graphics;
+                using (var gray = new SolidBrush(Color.FromArgb(90, 90, 90)))
+                using (var pen = new Pen(Color.FromArgb(170, 170, 170)))
+                using (var left = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisPath })
+                using (var right = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Far })
+                {
+                    float dateW = g.MeasureString(date, small).Width + 20;
+                    g.DrawString(title, small, gray, new RectangleF(m.Left, m.Top, Math.Max(10, m.Width - dateW), band - 6), left);
+                    g.DrawString(date, small, gray, new RectangleF(m.Left, m.Top, m.Width, band - 6), right);
+                    g.DrawLine(pen, m.Left, m.Top + band - 5, m.Right, m.Top + band - 5);
+                    g.DrawString(L.F("Pagina {0}", "Page {0}", page), small, gray, new RectangleF(m.Left, m.Bottom - band + 6, m.Width, band), right);
+                }
+                page++;
+                e.HasMorePages = pos < end && (!some || page <= ps.ToPage);
+            };
+            using (var dlg = new PrintDialog { Document = doc, UseEXDialog = true, AllowSomePages = true, AllowSelection = hasSel })
+            {
+                try
+                {
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        Cursor = Cursors.WaitCursor;
+                        doc.Print();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, L.T("Stampa non riuscita: ", "Printing failed: ") + ex.Message, "CorbolPad", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                finally
+                {
+                    Cursor = Cursors.Default;
+                    doc.Dispose();
+                    if (small != null) small.Dispose();
+                }
+            }
+        }
+
+        static unsafe long FormatRange(SciEditor ed, ref SciRangeToFormat fr, long from, long to, bool draw)
+        {
+            fr.cpMin = (IntPtr)from; fr.cpMax = (IntPtr)to;
+            fixed (SciRangeToFormat* p = &fr) return (long)ed.SendPtr(Sci.SCI_FORMATRANGEFULL, draw ? 1 : 0, (IntPtr)p);
         }
 
         // ======================================================================= Tastiera
