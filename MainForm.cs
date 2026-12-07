@@ -273,7 +273,15 @@ namespace CorbolPad
                 new ToolStripSeparator(),
                 Mi(L.T("Apri la cartella del file", "Open containing folder"), Keys.None, delegate { if (active != null && active.Path != null) Util.SelectInExplorer(active.Path); }),
                 Mi(L.T("Copia percorso", "Copy path"), Keys.None, delegate { CopyPath(active); }),
-                Corbol.Link.OpenInMenu(() => active != null && active.Path != null ? new[] { active.Path } : null),
+                // il file salvato a chi lo sa aprire; agli altri (e se ci sono modifiche o una selezione) il testo: la selezione o tutto
+                Corbol.Link.OpenInMenu(null,
+                    () => active != null && active.Path != null && !active.Dirty && (!active.Loaded || active.Editor.SelectionEnd == active.Editor.SelectionStart) ? new[] { active.Path } : null,
+                    () =>
+                    {
+                        if (active == null || !active.Loaded || active.Editor.Length > 20 * 1024 * 1024) return null;   // file enormi: solo il percorso
+                        string sel = active.Editor.SelectedText;
+                        return new Corbol.LinkContent(active.Title, sel.Length > 0 ? sel : active.Editor.Text_);
+                    }),
                 new ToolStripSeparator(),
                 Mi(L.T("&Esci", "E&xit"), Keys.None, Close, "Alt+F4")
             });
