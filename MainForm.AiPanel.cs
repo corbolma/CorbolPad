@@ -9,6 +9,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Corbol;
 
 namespace CorbolPad
 {
@@ -55,7 +56,7 @@ namespace CorbolPad
 
         class ChatJob
         {
-            public IAiProvider Provider;
+            public IAiEngine Provider;
             public string Question;
             public bool SeenText;
             public readonly StringBuilder Answer = new StringBuilder();
@@ -292,7 +293,7 @@ namespace CorbolPad
         {
             string why;
             var p = AiProvider(out why);
-            return p != null ? ClaudeCodeProvider.DisplayNameOf(p) : "";
+            return p != null ? AiCore.DisplayName(p) : "";
         }
 
         // ---- Conversazione ----
@@ -487,12 +488,12 @@ namespace CorbolPad
             aiChat = job;
             // Ricerca su internet (solo Claude Code, se permessa): ogni ricerca o pagina aperta compare come nota
             // (solo per la risposta: gli appunti sulle parti di un testo lungo si prendono senza)
-            var webCc = AiSettings.ClaudeCodeWeb ? provider as ClaudeCodeProvider : null;
+            var webCc = AiSettings.ClaudeCodeWeb ? AiCore.Unwrap(provider) as ClaudeCodeEngine : null;
             if (webCc != null)
                 webCc.ToolUse = what => { lock (job.Pending) job.Pending.Append(ToolMark).Append(what.Replace(ToolMark, ' ')).Append(ToolMark); };
             aiLastPages = null;
             aiInput.Clear();
-            SetService(ClaudeCodeProvider.DisplayNameOf(provider));
+            SetService(AiCore.DisplayName(provider));
             AppendChat((aiLog.TextLength > 0 ? "\n\n" : "") + L.T("Tu", "You") + "\n", ChatColor.Accent, true);
             AppendChat(q.Replace("\r\n", "\n") + "\n", ChatColor.Normal, false);
             if (note != null) AppendChat(note + "\n", ChatColor.Dim, false);
@@ -502,7 +503,7 @@ namespace CorbolPad
             var local = provider as LocalAi;
             Action<string> onStatus = st => { if (st != null) try { BeginInvoke(new Action(delegate { if (aiChat == job && !job.SeenText) ShowAiStatus(st); })); } catch { } };
             if (local != null) local.StatusChanged += onStatus;
-            ShowAiStatus(L.F("{0} sta rispondendo… Esc per fermare", "{0} is answering… Press Esc to stop", ClaudeCodeProvider.DisplayNameOf(provider)));
+            ShowAiStatus(L.F("{0} sta rispondendo… Esc per fermare", "{0} is answering… Press Esc to stop", AiCore.DisplayName(provider)));
 
             var th = new Thread(delegate ()
             {

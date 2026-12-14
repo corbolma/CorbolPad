@@ -9,7 +9,7 @@ $langDir = Join-Path $root 'lang'
 
 $lit = '"(?:[^"\\]|\\.)*"'
 $arg = "$lit(?:\s*\+\s*$lit)*"
-$call = [regex]"(?:\bL\.[TF]\(|\bMi\(|\bToggle\(\s*\w+\s*,)\s*$arg\s*,\s*(?<en>$arg)"
+$call = [regex]"(?:\bL\.[TF]\(|\bAiCore\.[TF]\(|(?<![\w.])T\(|\bMi\(|\bToggle\(\s*\w+\s*,)\s*$arg\s*,\s*(?<en>$arg)"
 
 function Join-Literals([string]$s) {
     $parts = [regex]::Matches($s, '"((?:[^"\\]|\\.)*)"') | ForEach-Object { $_.Groups[1].Value }

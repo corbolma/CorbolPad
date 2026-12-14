@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Corbol;
 
 namespace CorbolPad
 {
@@ -31,7 +32,7 @@ namespace CorbolPad
             public SciEditor Ed;
             public AiAction Action;
             public AiOutput Output;
-            public IAiProvider Provider;
+            public IAiEngine Provider;
             public long Start, Pos;             // inizio del testo generato e punto in cui si scrive (byte)
             public bool Changed;                // il documento è stato modificato (c'è qualcosa da annullare)
             public bool WasReadOnly;
@@ -85,7 +86,7 @@ namespace CorbolPad
         // ---- Avvio ----
 
         // Il provider scelto, o null con il motivo
-        IAiProvider AiProvider(out string why)
+        IAiEngine AiProvider(out string why)
         {
             why = null;
             if (!AiSettings.Enabled)
@@ -197,7 +198,7 @@ namespace CorbolPad
             job.WasReadOnly = ed.ReadOnly;
             ed.ReadOnly = true;
             aiJob = job;
-            ShowAiStatus(L.F("{0} sta scrivendo… Esc per fermare", "{0} is writing… Press Esc to stop", ClaudeCodeProvider.DisplayNameOf(provider)));
+            ShowAiStatus(L.F("{0} sta scrivendo… Esc per fermare", "{0} is writing… Press Esc to stop", AiCore.DisplayName(provider)));
 
             var local = provider as LocalAi;
             Action<string> onStatus = st => { if (st != null) try { BeginInvoke(new Action(delegate { if (aiJob == job) ShowAiStatus(st + " " + L.T("Esc per fermare", "Esc to stop")); })); } catch { } };
@@ -219,7 +220,7 @@ namespace CorbolPad
         }
 
         // Prima volta con un servizio cloud: il testo esce dal PC, meglio dirlo
-        bool ConfirmCloud(IAiProvider p)
+        bool ConfirmCloud(IAiEngine p)
         {
             string key = "ai.cloudOk." + p.Name.ToLowerInvariant();
             if (Settings.Get(key, false)) return true;
@@ -234,7 +235,7 @@ namespace CorbolPad
         }
 
         // Testo lungo: si dice che andrà a parti (e quanto può durare) prima di cominciare
-        bool ConfirmLong(IAiProvider p, bool replace, long chars, int parts)
+        bool ConfirmLong(IAiEngine p, bool replace, long chars, int parts)
         {
             string msg = replace
                 ? L.F("Il testo è lungo ({0} caratteri): {1} lo elaborerà in {2} parti, una dopo l'altra, e ogni parte prende il posto di quella originale appena è pronta.\n\nCon Esc puoi fermarlo quando vuoi: le parti finite restano, il resto rimane com'era. Ctrl+Z riporta tutto il testo originale.",
@@ -360,7 +361,7 @@ namespace CorbolPad
 
         // Appunti su tutte le parti, condensati finché stanno in max caratteri (al massimo 4 giri, poi si tagliano).
         // null se una richiesta fallisce o viene fermata (fail dice perché).
-        static string CondenseNotes(IAiProvider p, List<string> notes, int max, Action<string> status, CancellationToken cancel, out AiResult fail)
+        static string CondenseNotes(IAiEngine p, List<string> notes, int max, Action<string> status, CancellationToken cancel, out AiResult fail)
         {
             fail = null;
             Action<string> ignore = x => { };

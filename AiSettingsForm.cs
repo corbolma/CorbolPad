@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
+using Corbol;
 
 namespace CorbolPad
 {
@@ -20,7 +21,7 @@ namespace CorbolPad
 
         static readonly string[] SettingKeys =
         {
-            "ai.enabled", "ai.provider",
+            "ai.enabled", "ai.provider", "ai.shared", "ai.openai.preset", "ai.anon.level", "ai.anon.words",
             "ai.claude.key", "ai.claude.model", "ai.claude.effort",
             "ai.claudecode.model", "ai.claudecode.config", "ai.claudecode.web",
             "ai.openai.url", "ai.openai.key", "ai.openai.model",
@@ -35,7 +36,11 @@ namespace CorbolPad
 
         readonly Dictionary<string, string> snapshot = new Dictionary<string, string>();
 
-        CheckBox chkOn, chkCcWeb;
+        CheckBox chkOn, chkCcWeb, chkShared;
+        ComboBox cbAnon;
+        TextBox txWords;
+        static readonly string[] AnonLevels = { Anonymizer.Standard, Anonymizer.Max, Anonymizer.Off };
+        bool loading;
         RadioButton rLocal, rClaude, rClaudeCode, rOpenAi;
         CheckBox chkGpu;
         LinkLabel lnkRemove;
@@ -98,13 +103,14 @@ namespace CorbolPad
 
             rClaudeCode = new RadioButton { Text = L.T("Claude Code (abbonamento Claude, nessuna chiave)", "Claude Code (Claude subscription, no key)") };
             rClaude = new RadioButton { Text = L.T("&Claude (API Anthropic, con chiave)", "&Claude (Anthropic API, with key)") };
-            rOpenAi = new RadioButton { Text = L.T("Compatibile &OpenAI (OpenAI, Qwen, OpenRouter, Ollama, LM Studio…)", "&OpenAI-compatible (OpenAI, Qwen, OpenRouter, Ollama, LM Studio…)") };
+            rOpenAi = new RadioButton { Text = L.T("Compatibile &OpenAI (Mistral, OpenAI, Groq, OpenRouter, Ollama…)", "&OpenAI-compatible (Mistral, OpenAI, Groq, OpenRouter, Ollama…)") };
             rLocal = new RadioButton { Text = L.T("Assistente &locale sul PC: gratis, i dati non escono", "&Local assistant on this PC: free, data stays here") };
 
             BuildClaudeCode(Section(root, rClaudeCode));
             BuildClaude(Section(root, rClaude));
             BuildOpenAi(Section(root, rOpenAi));
             BuildLocal(Section(root, rLocal));
+            BuildPrivacy(root);
 
             // ---- Prova e pulsanti ----
             var bottom = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(0, 14, 0, 0) };
@@ -208,7 +214,7 @@ namespace CorbolPad
 
         void BuildClaudeCode(TableLayoutPanel t)
         {
-            bool installed = ClaudeCodeProvider.FindExe() != null;
+            bool installed = ClaudeCodeEngine.FindExe() != null;
             if (!installed)
             {
                 var state = Note(L.T("Claude Code non è installato su questo PC: installalo e fai il login con il tuo account Claude.", "Claude Code is not installed on this PC: install it and log in with your Claude account."));
@@ -221,7 +227,7 @@ namespace CorbolPad
             }
             cbCcModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
             cbCcModel.Items.Add(new Item("", L.T("(predefinito)", "(default)")));
-            foreach (var m in ClaudeCodeProvider.Models) cbCcModel.Items.Add(new Item(m, m));
+            foreach (var m in ClaudeCodeEngine.Models) cbCcModel.Items.Add(new Item(m, m));
             Row(t, L.T("Modello:", "Model:"), cbCcModel);
             // account: uno per ogni login di Claude Code (ognuno nella sua cartella di configurazione)
             cbCcAccount = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
@@ -251,7 +257,7 @@ namespace CorbolPad
             link.LinkClicked += delegate { Util.OpenUrl("https://console.anthropic.com/settings/keys"); };
             Row(t, null, link);
             cbClaudeModel = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = 200 };
-            cbClaudeModel.Items.AddRange(ClaudeProvider.Models);
+            cbClaudeModel.Items.AddRange(ClaudeEngine.Models);
             Row(t, L.T("Mo&dello:", "Mo&del:"), cbClaudeModel);
             cbEffort = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200, DropDownWidth = 260 };
             cbEffort.Items.AddRange(new object[]
@@ -267,20 +273,24 @@ namespace CorbolPad
         void BuildOpenAi(TableLayoutPanel t)
         {
             cbUrl = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = InputWidth };
-            cbUrl.Items.AddRange(new object[]
-            {
-                new Item("https://api.openai.com/v1", "OpenAI — https://api.openai.com/v1"),
-                new Item("https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "Qwen (Alibaba Cloud) — https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
-                new Item("https://openrouter.ai/api/v1", "OpenRouter — https://openrouter.ai/api/v1"),
-                new Item("http://localhost:11434/v1", L.T("Ollama sul PC — http://localhost:11434/v1", "Ollama on this PC — http://localhost:11434/v1")),
-                new Item("http://localhost:1234/v1", L.T("LM Studio sul PC — http://localhost:1234/v1", "LM Studio on this PC — http://localhost:1234/v1"))
-            });
+            // i servizi già pronti del motore comune (CorbolAi.cs), più Qwen di Alibaba Cloud
+            foreach (var pr in AiPresets.All)
+                cbUrl.Items.Add(new Item(pr.Url, pr.Name + (pr.Local ? " " + L.T("sul PC", "on this PC") : "") + " — " + pr.Url));
+            cbUrl.Items.Add(new Item("https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "Qwen (Alibaba Cloud) — https://dashscope-intl.aliyuncs.com/compatible-mode/v1"));
             cbUrl.DropDownWidth = InputWidth + 140;
             // Dall'elenco si prende solo l'indirizzo
             cbUrl.SelectionChangeCommitted += delegate
             {
                 var it = cbUrl.SelectedItem as Item;
-                if (it != null) BeginInvoke((Action)delegate { cbUrl.Text = it.Id; cbUrl.SelectionStart = cbUrl.Text.Length; });
+                if (it != null) BeginInvoke((Action)delegate
+                {
+                    cbUrl.Text = it.Id; cbUrl.SelectionStart = cbUrl.Text.Length;
+                    // un modello d'esempio, se manca o era quello d'esempio di un altro servizio
+                    var pr = AiPresets.ByUrl(it.Id);
+                    string m = cbOaModel.Text.Trim();
+                    if (pr != null && (m.Length == 0 || AiPresets.All.Any(x => x.ModelHint == m))) cbOaModel.Text = pr.ModelHint;
+                    rOpenAi.Checked = true;
+                });
             };
             Row(t, L.T("I&ndirizzo:", "Add&ress:"), cbUrl);
             txOaKey = new TextBox { Width = InputWidth - 70, UseSystemPasswordChar = true };
@@ -292,6 +302,52 @@ namespace CorbolPad
             btnList = new Button { Text = L.T("&Elenca", "L&ist"), Size = new Size(90, 26), Margin = new Padding(8, 2, 3, 3) };
             btnList.Click += delegate { ListModels(); };
             Row(t, L.T("Mo&dello:", "Mo&del:"), Line(cbOaModel, btnList));
+        }
+
+        // Dati personali verso i servizi in rete (catalogo dei segnaposti di CorbolAi.cs) e impostazioni comuni
+        void BuildPrivacy(TableLayoutPanel root)
+        {
+            var title = new Label { Text = L.T("Dati personali verso i servizi in rete", "Personal data sent to online services"), AutoSize = true, Margin = new Padding(3, 16, 3, 2) };
+            title.Font = new Font(Font, FontStyle.Bold);
+            root.Controls.Add(title);
+            var t = new TableLayoutPanel { ColumnCount = 2, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Margin = new Padding(20, 0, 0, 0) };
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, LabelWidth));
+            t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            root.Controls.Add(t);
+            cbAnon = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth };
+            cbAnon.Items.AddRange(new object[] {
+                L.T("Nascondili ai servizi in rete (consigliato)", "Hide them from online services (recommended)"),
+                L.T("Nascondi tutto, anche IP di casa e nomi dei file", "Hide everything, also home IPs and file names"),
+                L.T("Non nasconderli", "Do not hide them") });
+            Row(t, L.T("Dati pe&rsonali:", "Pe&rsonal data:"), cbAnon);
+            txWords = new TextBox { Width = InputWidth };
+            Row(t, L.T("Parole ri&servate:", "Pri&vate words:"), txWords);
+            Row(t, null, Note(L.T("Nome del PC e dell'utente, email, telefoni, IBAN, codici fiscali, chiavi API... partono come segnaposti ([EMAIL_1]) e nella risposta tornano veri, solo qui. Le parole riservate (separate da ;), per esempio nomi di clienti, partono anche loro come segnaposti. L'assistente locale vede tutto: i dati non escono dal PC.",
+                                  "PC and user name, emails, phone numbers, IBANs, tax codes, API keys... leave as placeholders ([EMAIL_1]) and come back real in the answer, only here. Private words (separated by ;), for example customer names, also leave as placeholders. The local assistant sees everything: data does not leave the PC.")));
+            chkShared = new CheckBox { Text = L.T("Stesse impostazioni in tutte le app Corbol", "Same settings in all Corbol apps"), AutoSize = true, Margin = new Padding(3, 12, 3, 0) };
+            tips.SetToolTip(chkShared, L.T("Servizio, chiavi, modelli e dati personali valgono anche per CorbolPrompt, CorbolIp e le altre app che le condividono. L'accensione e l'assistente locale restano di CorbolPad.",
+                                           "Service, keys, models and personal data also apply to CorbolPrompt, CorbolIp and the other apps that share them. Turning it on and the local assistant stay CorbolPad's own."));
+            chkShared.CheckedChanged += delegate { if (!loading) SharedChanged(); };
+            root.Controls.Add(chkShared);
+        }
+
+        // Spunta "Stesse impostazioni in tutte le app": se le altre app hanno già scelto un servizio si mostrano le
+        // loro; se no restano queste, che diventeranno comuni con OK. Togliendola si torna a quelle di CorbolPad.
+        void SharedChanged()
+        {
+            bool was = AiSettings.Shared;
+            AiSettings.Shared = chkShared.Checked;
+            if (!chkShared.Checked || AiStore.Exists) { LoadValues(); UpdateProvider(); }
+            AiSettings.Shared = was;   // si salva solo con OK
+        }
+
+        // Scrive i valori della finestra solo in memoria (prova, misura della velocità, download): il file comune
+        // non si tocca, così Annulla rimette tutto com'era
+        void ApplyInMemory()
+        {
+            AiSettings.TestOnly = true;
+            try { Apply(); }
+            finally { AiSettings.TestOnly = false; }
         }
 
         void BuildLocal(TableLayoutPanel t)
@@ -326,6 +382,11 @@ namespace CorbolPad
 
         void LoadValues()
         {
+            loading = true;
+            chkShared.Checked = AiSettings.Shared;
+            loading = false;
+            cbAnon.SelectedIndex = Math.Max(0, Array.IndexOf(AnonLevels, AiSettings.AnonLevel));
+            txWords.Text = AiSettings.AnonWords.Replace("\n", "; ");
             chkOn.Checked = AiSettings.Enabled;
             string p = AiSettings.Provider;
             (p == AiSettings.Claude ? rClaude : p == AiSettings.ClaudeCode ? rClaudeCode : p == AiSettings.OpenAi ? rOpenAi : rLocal).Checked = true;
@@ -356,6 +417,7 @@ namespace CorbolPad
         void Apply()
         {
             // Si scrive solo ciò che è cambiato: i valori mai toccati restano predefiniti (e seguono le versioni future)
+            if (!AiSettings.TestOnly && AiSettings.Shared != chkShared.Checked) AiSettings.Shared = chkShared.Checked;   // prima: decide dove vanno le altre
             if (AiSettings.Enabled != chkOn.Checked) AiSettings.Enabled = chkOn.Checked;
             string provider = rClaude.Checked ? AiSettings.Claude : rClaudeCode.Checked ? AiSettings.ClaudeCode : rOpenAi.Checked ? AiSettings.OpenAi : AiSettings.Local;
             if (AiSettings.Provider != provider) AiSettings.Provider = provider;
@@ -363,7 +425,7 @@ namespace CorbolPad
             if (id.Length > 0 && AiSettings.LocalModel != id) AiSettings.LocalModel = id;
             if (AiSettings.LocalVariant != Variant()) AiSettings.LocalVariant = Variant();
             if (AiSettings.ClaudeKey != txClaudeKey.Text.Trim()) AiSettings.ClaudeKey = txClaudeKey.Text.Trim();
-            string model = cbClaudeModel.Text.Trim().Length > 0 ? cbClaudeModel.Text.Trim() : ClaudeProvider.DefaultModel;
+            string model = cbClaudeModel.Text.Trim().Length > 0 ? cbClaudeModel.Text.Trim() : ClaudeEngine.DefaultModel;
             if (AiSettings.ClaudeModel != model) AiSettings.ClaudeModel = model;
             var e = cbEffort.SelectedItem as Item;
             string effort = e != null ? e.Id : "";
@@ -376,6 +438,13 @@ namespace CorbolPad
             if (AiSettings.OpenAiUrl != cbUrl.Text.Trim()) AiSettings.OpenAiUrl = cbUrl.Text.Trim();
             if (AiSettings.OpenAiKey != txOaKey.Text.Trim()) AiSettings.OpenAiKey = txOaKey.Text.Trim();
             if (AiSettings.OpenAiModel != cbOaModel.Text.Trim()) AiSettings.OpenAiModel = cbOaModel.Text.Trim();
+            var preset = AiPresets.ByUrl(cbUrl.Text.Trim());
+            string presetId = preset != null ? preset.Id : "";
+            if (AiSettings.OpenAiPreset != presetId) AiSettings.OpenAiPreset = presetId;
+            string level = AnonLevels[Math.Max(0, cbAnon.SelectedIndex)];
+            if (AiSettings.AnonLevel != level) AiSettings.AnonLevel = level;
+            string words = string.Join(";", txWords.Text.Split(';').Select(w => w.Trim()).Where(w => w.Length > 0));
+            if (AiSettings.AnonWords != words) AiSettings.AnonWords = words;
             // Scegliere di nuovo l'assistente locale lo riattiva anche se si era spento dopo troppe chiusure improvvise
             if (rLocal.Checked && Settings.Get("ai.local.crashes", 0) > 0) Settings.Set("ai.local.crashes", 0);
         }
@@ -398,7 +467,7 @@ namespace CorbolPad
             }
             else if (rClaudeCode.Checked)
             {
-                if (ClaudeCodeProvider.FindExe() == null) return L.T("Claude Code non è installato su questo PC.", "Claude Code is not installed on this PC.");
+                if (ClaudeCodeEngine.FindExe() == null) return L.T("Claude Code non è installato su questo PC.", "Claude Code is not installed on this PC.");
             }
             else if (rOpenAi.Checked)
             {
@@ -636,7 +705,7 @@ namespace CorbolPad
                 return;
             }
 
-            Apply();                // la prova usa il modello scelto qui
+            ApplyInMemory();        // la prova usa il modello scelto qui
             testedLocal = true;
             var cts = speedCts = new CancellationTokenSource();
             btnSpeed.Text = L.T("&Ferma la prova", "&Stop the test");
@@ -724,7 +793,7 @@ namespace CorbolPad
             var th = new Thread(delegate ()
             {
                 List<string> ids = null; string error = null;
-                try { ids = new OpenAiProvider { BaseUrl = url, ApiKey = key }.ListModels(); }
+                try { ids = new OpenAiEngine { BaseUrl = url, ApiKey = key }.ListModels(); }
                 catch (Exception ex) { error = ex.Message; }
                 Post(delegate
                 {
@@ -755,7 +824,7 @@ namespace CorbolPad
         void FillAccounts(string select)
         {
             cbCcAccount.Items.Clear();
-            foreach (var a in ClaudeCodeProvider.Accounts()) cbCcAccount.Items.Add(new Item(a.Dir, a.Label));
+            foreach (var a in ClaudeCodeEngine.Accounts()) cbCcAccount.Items.Add(new Item(a.Dir, a.Label));
             int i = cbCcAccount.Items.Cast<Item>().ToList().FindIndex(x => string.Equals(x.Id, select ?? "", StringComparison.OrdinalIgnoreCase));
             if (i < 0 && !string.IsNullOrEmpty(select))
             {
@@ -773,7 +842,7 @@ namespace CorbolPad
                                      "Name of the new account (e.g. work). Claude Code opens in a window: log in with the other account, then close the window."));
             if (name == null) return;
             string err;
-            string dir = ClaudeCodeProvider.AddAccount(name, out err);
+            string dir = ClaudeCodeEngine.AddAccount(name, out err);
             if (dir == null) { ShowTest(err, ErrColor); return; }
             FillAccounts(dir);
             ShowTest(L.T("Fai il login nella finestra di Claude Code; poi riapri l'elenco Account per vedere l'email.",
@@ -782,9 +851,9 @@ namespace CorbolPad
 
         void LoginAgain()
         {
-            string exe = ClaudeCodeProvider.FindExe();
+            string exe = ClaudeCodeEngine.FindExe();
             if (exe == null) { ShowTest(L.T("Claude Code non è installato su questo PC.", "Claude Code is not installed on this PC."), ErrColor); return; }
-            try { ClaudeCodeProvider.OpenLogin(exe, SelectedAccount()); }
+            try { ClaudeCodeEngine.OpenLogin(exe, SelectedAccount()); }
             catch (Exception ex) { ShowTest(ex.Message, ErrColor); return; }
             ShowTest(L.T("Nella finestra di Claude Code scrivi /login ed entra con l'utenza giusta, poi riapri l'elenco Account.",
                          "In the Claude Code window type /login and sign in with the right account, then reopen the Account list."), Grey);
@@ -818,8 +887,15 @@ namespace CorbolPad
             if (speedCts != null) return;
             string why = Invalid();
             if (why != null) { ShowTest(why, ErrColor); return; }
-            Apply();
-            IAiProvider p;
+            // in memoria, anche con le impostazioni comuni: il servizio si crea qui sotto con gli stessi valori
+            AiSettings.TestOnly = true;
+            IAiEngine p;
+            try
+            {
+                Apply();
+                p = rLocal.Checked ? null : AiSettings.CloudProvider();
+            }
+            finally { AiSettings.TestOnly = false; }
             if (rLocal.Checked)
             {
                 if (downloading) { ShowTest(L.T("Attendi la fine del download.", "Wait for the download to finish."), ErrColor); return; }
@@ -829,7 +905,6 @@ namespace CorbolPad
                 testedLocal = true;
                 p = LocalAi.Instance;
             }
-            else p = AiSettings.CloudProvider();
             if (p == null) return;
 
             var req = AiRequest.Simple("Reply with exactly the word OK and nothing else.", "Test");
@@ -900,7 +975,7 @@ namespace CorbolPad
                         L.F("L'assistente locale va ancora scaricato ({0}). Scaricarlo adesso?", "The local assistant still has to be downloaded ({0}). Download it now?", Util.FormatBytes(need)),
                         Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                     if (a == DialogResult.Cancel) return;
-                    if (a == DialogResult.Yes) { Apply(); StartDownload(); return; }
+                    if (a == DialogResult.Yes) { ApplyInMemory(); StartDownload(); return; }
                 }
             }
             Apply();

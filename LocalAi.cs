@@ -16,10 +16,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
+using Corbol;
 
 namespace CorbolPad
 {
-    class LocalAi : IAiProvider
+    class LocalAi : IAiEngine
     {
         public static readonly LocalAi Instance = new LocalAi();
 
@@ -41,6 +42,8 @@ namespace CorbolPad
 
         public string Name { get { return L.T("Assistente locale", "Local assistant"); } }
         public bool SendsTextOutside { get { return false; } }
+        public AiCaps Caps { get { return AiCaps.Streaming; } }
+        public float[][] Embed(string[] texts, CancellationToken cancel) { return null; }   // il modello di chat non fa embeddings
 
         // Avvisi per l'interfaccia ("Avvio dell'assistente locale…", null = niente da dire); arrivano da altri thread
         public event Action<string> StatusChanged;
@@ -85,7 +88,7 @@ namespace CorbolPad
             if (why != null) return new AiResult { Error = why };
             if (req.MaxTokens <= 0) req.MaxTokens = DefaultMaxTokens;
 
-            OpenAiProvider p;
+            OpenAiEngine p;
             try { p = EnsureRunning(cancel); }
             catch (OperationCanceledException) { return new AiResult { Cancelled = true }; }
             catch (Exception ex) { return new AiResult { Error = ex.Message }; }
@@ -108,9 +111,9 @@ namespace CorbolPad
             return res;
         }
 
-        OpenAiProvider Client()
+        OpenAiEngine Client()
         {
-            return new OpenAiProvider
+            return new OpenAiEngine
             {
                 BaseUrl = "http://127.0.0.1:" + port + "/v1",
                 ApiKey = key,
@@ -131,7 +134,7 @@ namespace CorbolPad
 
         // ---- Avvio e arresto ----
 
-        OpenAiProvider EnsureRunning(CancellationToken cancel, string forceVariant = null)
+        OpenAiEngine EnsureRunning(CancellationToken cancel, string forceVariant = null)
         {
             lock (gate)
             {
@@ -230,7 +233,7 @@ namespace CorbolPad
         {
             if (ConfiguredModelPath() == null || !AiDownloader.LlamaReady("vulkan"))
                 throw new Exception(NotReadyReason() ?? L.T("Manca il motore per GPU.", "The GPU engine is missing."));
-            OpenAiProvider p;
+            OpenAiEngine p;
             lock (gate)
             {
                 p = EnsureRunning(cancel, gpu ? "vulkan" : "cpu");
@@ -249,7 +252,7 @@ namespace CorbolPad
             }
         }
 
-        double Generate(OpenAiProvider p, int maxTokens, CancellationToken cancel)
+        double Generate(OpenAiEngine p, int maxTokens, CancellationToken cancel)
         {
             {
                 var body = new Dictionary<string, object>
