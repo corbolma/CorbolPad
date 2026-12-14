@@ -90,6 +90,8 @@ CorbolPad è distribuito con licenza MIT. Usa:
 - [Ministral 3](https://huggingface.co/mistralai) di Mistral AI e [Qwen3.5](https://huggingface.co/Qwen) di Alibaba (licenza Apache 2.0), solo se scegli l'assistente locale: il modello viene scaricato da Hugging Face nella versione quantizzata da [Unsloth](https://huggingface.co/unsloth), non è incluso in CorbolPad.
 
 ### Privacy
+
+**Assistente IA e dati personali.** Verso i servizi in rete (Claude, Claude Code, OpenAI, Mistral...) nome del PC e dell'utente, email, telefoni, IBAN, codici fiscali e chiavi partono come segnaposti e tornano veri solo sul PC. Con **Stesse impostazioni in tutte le app Corbol** servizio, chiavi, modelli e dati personali sono in comune con le altre app (`%APPDATA%\Corbol\ai.txt`, chiavi cifrate); si possono scegliere anche da CorbolSuite, pulsante **Assistente IA**.
 CorbolPad non raccoglie dati. Si collega a Internet solo per:
 - **aggiornamenti**: una volta al giorno legge da `api.github.com` qual è l'ultima versione, e scarica l'installer da GitHub se ce n'è una nuova. Non invia nulla di tuo. Si spegne dal menu *? > Aggiorna automaticamente*;
 - **assistente locale**, se lo attivi: solo per scaricare il modello e llama.cpp; poi il testo resta sul PC;
@@ -147,3 +149,7 @@ The Corbol apps installed on the same PC work together: they open files and text
 | [CorbolMusic](https://github.com/corbolma/CorbolMusic) | Comporre musica con l'IA: spartito, ascolto, lezioni | Compose music with AI: score, playback, lessons |
 | [CorbolPrompt](https://github.com/corbolma/CorbolPrompt) | Terminale a schede con assistente IA e Lisp | Tabbed terminal with an AI assistant and Lisp |
 | [CorbolSys](https://github.com/corbolma/CorbolSys) | Monitor del sistema: CPU, RAM, GPU, dischi, rete | System monitor: CPU, RAM, GPU, disks, network |
+
+### AI assistant and personal data
+
+**AI assistant and personal data.** Towards online services (Claude, Claude Code, OpenAI, Mistral...) the PC and user name, emails, phone numbers, IBANs, tax codes and keys leave as placeholders and come back real only on this PC. With **Same settings in all Corbol apps** service, keys, models and personal data are shared with the other apps (`%APPDATA%\Corbol\ai.txt`, keys encrypted); they can also be chosen from CorbolSuite, **AI assistant** button.
