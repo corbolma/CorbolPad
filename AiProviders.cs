@@ -49,12 +49,9 @@ namespace CorbolPad
         // sceglie; per chi parte da zero sono comuni.
         public static bool Shared
         {
-            get { return !TestOnly && Settings.Get("ai.shared", Settings.Get("ai.provider", null) == null); }
+            get { return Settings.Get("ai.shared", Settings.Get("ai.provider", null) == null); }
             set { Settings.Set("ai.shared", value); }
         }
-        // Durante la "Prova connessione" i valori della finestra vanno solo in memoria (settings.txt non si salva,
-        // il file comune sì): così Annulla rimette tutto com'era anche con le impostazioni comuni
-        public static bool TestOnly;
 
         static string G(string key, string def) { return Shared && AiStore.IsShared(key) ? AiStore.Get(key, def) : Settings.Get("ai." + key, def); }
         static void S(string key, string v) { if (Shared && AiStore.IsShared(key)) AiStore.Set(key, v); else Settings.Set("ai." + key, v); }

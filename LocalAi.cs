@@ -15,7 +15,6 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
-using System.Web.Script.Serialization;
 using Corbol;
 
 namespace CorbolPad
@@ -226,63 +225,21 @@ namespace CorbolPad
 
         // ---- Prova di velocità ----
 
-        // Velocità di scrittura (token al secondo) con il modello scelto, sul processore o sulla GPU: una risposta
-        // breve a temperatura 0, misurata da llama-server stesso (esclusi l'avvio e la lettura della domanda).
-        // Serve il pacchetto llama.cpp per GPU, che fa girare anche la prova sul processore. Bloccante.
+        // Token al secondo con il modello scelto, sul processore o sulla scheda video (serve il pacchetto llama.cpp per
+        // la scheda video, che fa girare anche la prova sul processore). Bloccante.
         public double MeasureSpeed(bool gpu, CancellationToken cancel)
         {
-            if (ConfiguredModelPath() == null || !AiDownloader.LlamaReady("vulkan"))
-                throw new Exception(NotReadyReason() ?? L.T("Manca il motore per GPU.", "The GPU engine is missing."));
             OpenAiEngine p;
             lock (gate)
             {
                 p = EnsureRunning(cancel, gpu ? "vulkan" : "cpu");
                 busy = true;
             }
-            try
-            {
-                // Prima una risposta brevissima per scaldare il motore (la prima è sempre più lenta), poi quella misurata
-                Generate(p, 8, cancel);
-                return Generate(p, 160, cancel);
-            }
+            try { return p.MeasureSpeed(cancel); }
             finally
             {
                 busy = false;
                 Stop();     // la prossima richiesta riparte con la variante delle impostazioni
-            }
-        }
-
-        double Generate(OpenAiEngine p, int maxTokens, CancellationToken cancel)
-        {
-            {
-                var body = new Dictionary<string, object>
-                {
-                    { "model", "local" },
-                    { "messages", new object[] { new Dictionary<string, object> { { "role", "user" }, { "content", "Write a paragraph of about 120 words about lighthouses." } } } },
-                    { "max_tokens", maxTokens }, { "temperature", 0.0 }, { "stream", false },
-                    { "chat_template_kwargs", new Dictionary<string, object> { { "enable_thinking", false } } }
-                };
-                var req = (HttpWebRequest)WebRequest.Create(p.BaseUrl + "/chat/completions");
-                req.Method = "POST";
-                req.ContentType = "application/json";
-                req.Headers[HttpRequestHeader.Authorization] = "Bearer " + key;
-                req.Proxy = null;
-                req.Timeout = req.ReadWriteTimeout = 300000;
-                byte[] data = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(body));
-                using (cancel.Register(req.Abort))
-                {
-                    using (var s = req.GetRequestStream()) s.Write(data, 0, data.Length);
-                    using (var resp = req.GetResponse())
-                    using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
-                    {
-                        var o = new JavaScriptSerializer().DeserializeObject(sr.ReadToEnd()) as Dictionary<string, object>;
-                        object t;
-                        var timings = o != null && o.TryGetValue("timings", out t) ? t as Dictionary<string, object> : null;
-                        if (timings != null && timings.TryGetValue("predicted_per_second", out t))
-                            return Convert.ToDouble(t, System.Globalization.CultureInfo.InvariantCulture);
-                        throw new Exception(L.T("llama-server non ha indicato la velocità.", "llama-server did not report the speed."));
-                    }
-                }
             }
         }
 
