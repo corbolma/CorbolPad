@@ -28,6 +28,7 @@ namespace CorbolPad
         public int MarginDigits;
         public bool CloseAfterLoad;
         public bool Closed;
+        public bool Preview;            // anteprima Markdown aperta su una scheda che non è un file .md
 
         public bool Loading { get { return Job != null; } }
         public bool Loaded { get { return Editor != null && Job == null; } }

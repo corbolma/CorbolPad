@@ -200,11 +200,14 @@ namespace CorbolPad
             InitAi();
 
             BuildAiPanel();
+            BuildPreview();
 
             // Ordine di aggancio: menu, barra di stato e schede intorno; il pannello dell'assistente a lato
-            // (o sotto) con il suo divisore; la barra di ricerca solo sotto l'editor
+            // (o sotto) con il suo divisore; l'anteprima Markdown a destra dell'editor; la barra di ricerca solo sotto l'editor
             Controls.Add(host);
             Controls.Add(findBar);
+            Controls.Add(mdSplit);
+            Controls.Add(mdPanel);
             Controls.Add(aiSplit);
             Controls.Add(aiPanel);
             Controls.Add(tabs);
@@ -318,6 +321,7 @@ namespace CorbolPad
             });
 
             var view = new ToolStripMenuItem(L.T("&Visualizza", "&View"));
+            miPreview = Mi(L.T("Anteprima &Markdown", "&Markdown preview"), Keys.Control | Keys.Shift | Keys.M, TogglePreview);
             miWrap = Mi(L.T("&A capo automatico", "&Word wrap"), Keys.Alt | Keys.Z, delegate { wrap = !wrap; Settings.Set("wrap", wrap); ApplyViewAll(); });
             miLineNumbers = Mi(L.T("&Numeri di riga", "&Line numbers"), Keys.None, delegate { lineNumbers = !lineNumbers; Settings.Set("lineNumbers", lineNumbers); ApplyViewAll(); });
             miShowWs = Mi(L.T("Mostra &spazi e tabulazioni", "Show &whitespace"), Keys.None, delegate { showWs = !showWs; Settings.Set("showWs", showWs); ApplyViewAll(); });
@@ -341,11 +345,12 @@ namespace CorbolPad
             }
             view.DropDownItems.AddRange(new ToolStripItem[]
             {
-                miWrap, miLineNumbers, miShowWs, miShowEol, new ToolStripSeparator(),
+                miPreview, new ToolStripSeparator(), miWrap, miLineNumbers, miShowWs, miShowEol, new ToolStripSeparator(),
                 zoomMenu, Mi(L.T("&Carattere...", "&Font..."), Keys.None, ChooseFont), miTheme, new ToolStripSeparator(), miStatus
             });
             view.DropDownOpening += delegate
             {
+                miPreview.Checked = PreviewOn(active);
                 miWrap.Checked = wrap; miLineNumbers.Checked = lineNumbers; miShowWs.Checked = showWs; miShowEol.Checked = showEol; miStatus.Checked = status.Visible;
                 foreach (ToolStripMenuItem mi in miTheme.DropDownItems) mi.Checked = (string)mi.Tag == themeSetting;
             };
@@ -623,6 +628,7 @@ namespace CorbolPad
             overlayText.ForeColor = t.ChromeText;
             StyleFlat(overlayCancel, t);
             ApplyAiPanelTheme(t);
+            ApplyPreviewTheme(t);
 
             foreach (var d in Docs) if (d.Editor != null) { ApplyStyle(d.Editor); d.MarginDigits = 0; UpdateMargin(d); }
             try
@@ -734,6 +740,7 @@ namespace CorbolPad
         void ApplyViewAll()
         {
             foreach (var d in Docs) if (d.Editor != null) ApplyView(d, d.Editor);
+            ZoomPreview();
             UpdateStatus();
         }
 
@@ -774,11 +781,13 @@ namespace CorbolPad
                     {
                         d.ChangedSinceBackup = true;
                         sessionDirty = true;
+                        PreviewChanged(d);
                         if (n.linesAdded != IntPtr.Zero) UpdateMargin(d);
                     }
                     break;
                 case Sci.SCN_UPDATEUI:
                     if (d == active) UpdateStatus();
+                    if ((n.updated & Sci.SC_UPDATE_V_SCROLL) != 0) ScrollPreview();
                     break;
                 case Sci.SCN_ZOOM:
                     if (applyingZoom) break;
@@ -798,6 +807,7 @@ namespace CorbolPad
         // Comandi del menu Modifica: valgono anche per le caselle della barra di ricerca
         void EditCmd(int msg)
         {
+            if (PreviewFocused && PreviewCmd(msg)) return;
             var tb = ActiveControl as TextBox;
             if (tb == null && findBar.ContainsFocus) tb = findBox.Focused ? findBox : replaceBox.Focused ? replaceBox : null;
             if (tb != null)
@@ -1172,6 +1182,7 @@ namespace CorbolPad
                 else ed.Send(Sci.SCI_GOTOPOS, 0);
                 d.RestoreCaret = d.RestoreAnchor = d.RestoreFirstLine = -1;
                 d.ChangedSinceBackup = false;
+                PreviewReloaded(d);
             }
             if (d == active)
             {
@@ -1475,6 +1486,7 @@ namespace CorbolPad
         {
             var d = active;
             Text = d == null ? "CorbolPad" : (d.Dirty ? "*" : "") + d.Title + " - CorbolPad";
+            SyncPreview();
         }
 
         void UpdateStatus()
@@ -1638,6 +1650,12 @@ namespace CorbolPad
                     SetZoom(zoom + 1); return true;
                 case Keys.Control | Keys.Subtract:
                     SetZoom(zoom - 1); return true;
+                case Keys.Control | Keys.C:
+                    if (PreviewFocused) { PreviewCmd(Sci.SCI_COPY); return true; }
+                    break;
+                case Keys.Control | Keys.A:
+                    if (PreviewFocused) { PreviewCmd(Sci.SCI_SELECTALL); return true; }
+                    break;
                 case Keys.F1:
                     ToggleAiPanel(); return true;
                 case Keys.Escape:
